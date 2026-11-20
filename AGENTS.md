@@ -1,5 +1,13 @@
 This is an Expo/React Native mobile application. Prioritize mobile-first patterns, performance, and cross-platform compatibility.
 
+## sumica product context
+
+- Start with [the development guide](docs/README.md). Read the linked product requirements and design documents relevant to the task before changing behavior.
+- Check the repository for what is implemented. The Notion-derived diagrams describe the planned system. Treat items listed as undecided as open design decisions.
+- Keep furniture and cleaning target IDs stable across layout edits. Track items with separate maintenance histories, such as pillowcases, as distinct targets. Keep places without a 2D layout accessible from the cleaning list.
+- In room views, highlight only furniture and cleaning targets that need cleaning in red. Preserve the original colors of all other items.
+- Keep indoor and outdoor readings distinct. Preserve missing indoor humidity as missing. Present risk scores as indicators of conditions favorable to mite reproduction and explain the contributing factors and missing inputs.
+
 ## Expo has changed — do not trust your training data
 
 Expo ships breaking changes every SDK release. APIs you remember are likely renamed, moved, or removed. Before writing any code that touches an Expo, EAS, or React Native API:
