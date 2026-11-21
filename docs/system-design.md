@@ -1,0 +1,143 @@
+# システム設計
+
+Notionのユースケース・アーキテクチャ・画面遷移を記録する。
+
+## ユースケース
+
+```mermaid
+flowchart TB
+    User([ユーザー])
+    Weather([天気API])
+    Push([プッシュ通知サービス])
+    subgraph SUMICA["sumica"]
+        direction TB
+        subgraph A["部屋の管理"]
+            UC1["部屋・場所を登録する"]
+            UC2["部屋テンプレートを選択する"]
+            UC3["家具を配置・編集する"]
+            UC4["2D部屋表示を確認する"]
+        end
+        subgraph B["掃除の管理"]
+            UC5["清掃対象を管理する"]
+            UC6["掃除・洗濯を記録する"]
+            UC7["清掃履歴を確認する"]
+        end
+        subgraph C["衛生状態の確認"]
+            UC8["室内環境情報を入力する"]
+            UC9["屋外環境情報を取得する"]
+            UC10["リスク評価を確認する"]
+            UC11["掃除の優先順位を確認する"]
+        end
+        subgraph D["通知の管理"]
+            UC12["通知設定を変更する"]
+            UC13["掃除リマインドを受け取る"]
+            UC14["通知を送信する"]
+        end
+    end
+
+    User --- UC1 & UC2 & UC3 & UC4 & UC5 & UC6 & UC7 & UC8 & UC10 & UC11 & UC12 & UC13
+    Weather --- UC9
+    Push --- UC14
+    UC10 -.->|室内情報を参照| UC8
+    UC10 -.->|屋外情報を参照| UC9
+    UC11 -.->|評価結果を利用| UC10
+    UC14 -.->|設定を参照| UC12
+```
+
+## アーキテクチャ
+
+図ではクライアント、バックエンド、外部サービスの区分を色で示す。部屋画面の表示ルールは [製品仕様の2D部屋表示](product.md#32-2d部屋表示) を参照。
+
+```mermaid
+flowchart TB
+    USER(["ユーザー"])
+    subgraph CLIENT["クライアント"]
+        APP["React Native / Expo"] --> ROUTER["Expo Router"]
+        ROUTER --> UI["画面・UIコンポーネント"]
+        UI --> LOGIC["アプリケーションロジック"]
+        LOGIC <--> LOCAL["ローカル状態管理"]
+    end
+    subgraph BACKEND["バックエンド / Supabase"]
+        API["Supabase API"] --> DB[("PostgreSQL")]
+        AUTH["Supabase Auth"] --> DB
+        DB --- RLS["Row Level Security"]
+        EDGE["Supabase Edge Functions"] --> DB
+        STORAGE["Supabase Storage"]
+    end
+    subgraph EXTERNAL["外部サービス"]
+        WEATHER["天気API"]
+        EXPO["Expo Push Notification"]
+    end
+    USER --> APP
+    LOGIC -->|認証| AUTH
+    LOGIC <-->|データ取得・保存| API
+    LOGIC -->|画像・モデル取得| STORAGE
+    EDGE -->|気象情報取得| WEATHER
+    EDGE -->|通知送信| EXPO
+    EXPO -->|プッシュ通知| USER
+
+    classDef client fill:#E0F2FE,stroke:#0284C7,color:#0C4A6E
+    classDef backend fill:#DCFCE7,stroke:#16A34A,color:#14532D
+    classDef external fill:#FEF3C7,stroke:#D97706,color:#78350F
+    class APP,ROUTER,UI,LOGIC,LOCAL client
+    class AUTH,API,EDGE,DB,STORAGE,RLS backend
+    class WEATHER,EXPO external
+```
+
+ユーザーのデータへのアクセスは認証とRLSで制御する。外部APIの秘密情報はサーバー側で管理する。
+
+## 画面遷移
+
+ノードは完成時の画面と遷移を表す。現在のルート名と実装状況は [ディレクトリ構成](directory-structure.md#ルートの実装状況) を参照。
+
+```mermaid
+flowchart TD
+    START([アプリ起動]) --> AUTH{"ログイン済み？"}
+    AUTH -->|いいえ| LOGIN["ログイン"]
+    LOGIN --> SIGNUP["新規登録"]
+    SIGNUP --> HOME
+    LOGIN --> HOME
+    AUTH -->|はい| HOME
+
+    subgraph MAIN["メインタブ"]
+        HOME["ホーム / 2D部屋表示・リスク状況"]
+        CLEANING["掃除一覧"]
+        ANALYTICS["分析"]
+        SETTINGS["設定"]
+    end
+    HOME <-->|タブ切替| CLEANING
+    HOME <-->|タブ切替| ANALYTICS
+    HOME <-->|タブ切替| SETTINGS
+
+    subgraph ROOM["部屋の管理"]
+        ROOM_DETAIL["部屋詳細・編集"] --> ROOM_CREATE["部屋登録"]
+        ROOM_CREATE <--> TEMPLATE["テンプレート選択"]
+        ROOM_DETAIL <--> FURNITURE["家具配置・編集"]
+    end
+    HOME -->|部屋を編集| ROOM_DETAIL
+    ROOM_DETAIL --> HOME
+
+    subgraph MAINTENANCE["掃除・履歴管理"]
+        TARGET["清掃対象詳細"] <--> RECORD["掃除・洗濯記録"]
+        TARGET <--> HISTORY["清掃履歴"]
+    end
+    HOME -->|家具・対象を選択| TARGET
+    CLEANING -->|対象を選択| TARGET
+    ANALYTICS --> HISTORY
+
+    subgraph ENVIRONMENT["環境・リスク管理"]
+        ENV_INPUT["環境情報入力"]
+        RISK["リスク評価詳細"] --> PRIORITY["掃除優先順位"]
+    end
+    HOME -->|環境情報| ENV_INPUT
+    ENV_INPUT --> HOME
+    HOME -->|リスクを確認| RISK
+    PRIORITY --> TARGET
+
+    subgraph CONFIG["設定詳細"]
+        PROFILE["アカウント設定"]
+        NOTIFY["通知設定"]
+    end
+    SETTINGS <--> PROFILE
+    SETTINGS <--> NOTIFY
+```
