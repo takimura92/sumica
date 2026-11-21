@@ -3,9 +3,11 @@ This is an Expo/React Native mobile application. Prioritize mobile-first pattern
 ## sumica product context
 
 - Start with [the development guide](docs/README.md). Read the linked product requirements and design documents relevant to the task before changing behavior.
+- Follow the [directory structure](docs/directory-structure.md) and [naming conventions](docs/naming-conventions.md). For schema changes, follow the [Supabase migration workflow](docs/db-migrations.md).
 - Check the repository for what is implemented. The Notion-derived diagrams describe the planned system. Treat items listed as undecided as open design decisions.
 - Keep furniture and cleaning target IDs stable across layout edits. Track items with separate maintenance histories, such as pillowcases, as distinct targets. Keep places without a 2D layout accessible from the cleaning list.
 - In room views, highlight only furniture and cleaning targets that need cleaning in red. Preserve the original colors of all other items.
+- Style React Native screens and components with Tailwind CSS classes via Uniwind. Use React Native style props for values computed at runtime, such as furniture coordinates.
 - Keep indoor and outdoor readings distinct. Preserve missing indoor humidity as missing. Present risk scores as indicators of conditions favorable to mite reproduction and explain the contributing factors and missing inputs.
 
 ## Expo has changed — do not trust your training data
