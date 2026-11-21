@@ -88,7 +88,7 @@ flowchart TB
 
 ## 画面遷移
 
-ノードは画面の役割を表す。実際のルート名とファイル構成は、Expo Router導入時に決める。
+ノードは完成時の画面と遷移を表す。現在のルート名と実装状況は [ディレクトリ構成](directory-structure.md#ルートの実装状況) を参照。
 
 ```mermaid
 flowchart TD

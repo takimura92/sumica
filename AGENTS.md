@@ -8,6 +8,7 @@ This is an Expo/React Native mobile application. Prioritize mobile-first pattern
 - Keep furniture and cleaning target IDs stable across layout edits. Track items with separate maintenance histories, such as pillowcases, as distinct targets. Keep places without a 2D layout accessible from the cleaning list.
 - In room views, highlight only furniture and cleaning targets that need cleaning in red. Preserve the original colors of all other items.
 - Style React Native screens and components with Tailwind CSS classes via Uniwind. Use React Native style props for values computed at runtime, such as furniture coordinates.
+- Import each UI icon from its individual `lucide-react-native/icons/<icon-name>` module. Do not draw custom icons or use handwritten SVG paths for UI icons.
 - Keep indoor and outdoor readings distinct. Preserve missing indoor humidity as missing. Present risk scores as indicators of conditions favorable to mite reproduction and explain the contributing factors and missing inputs.
 
 ## Expo has changed — do not trust your training data
