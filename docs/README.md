@@ -10,6 +10,7 @@ Codexと開発メンバー向けの入口。作業前に該当する仕様を読
 | 評価ルール・理由表示・掃除の優先順位 | [リスク評価](risk-assessment.md) |
 | ファイルの配置・スタイルの書き方 | [ディレクトリ構成](directory-structure.md) |
 | ルート・TypeScript・SQLの命名 | [命名規則](naming-conventions.md) |
+| ブランチ・コミット・PR・レビュー | [チーム開発ルール](team-development.md) |
 | DB変更・ローカル検証・リモート反映 | [DBマイグレーション手順](db-migrations.md) |
 
 ## MVPの境界
