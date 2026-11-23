@@ -1,0 +1,82 @@
+name: PR approvals
+
+on:
+  pull_request:
+    branches: [develop]
+    types: [opened, reopened, synchronize, edited, ready_for_review, converted_to_draft]
+  pull_request_review:
+    types: [submitted, dismissed]
+
+permissions:
+  pull-requests: read
+
+concurrency:
+  group: pr-approvals-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
+  cancel-in-progress: true
+
+jobs:
+  approvals:
+    name: Required PR approvals
+    if: github.event.pull_request.base.ref == 'develop'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR_APPROVAL_OWNER: ${{ vars.PR_APPROVAL_OWNER }}
+    steps:
+      - name: Verify approvals for the current commit
+        shell: bash
+        run: |
+          node --input-type=module <<'JS'
+          import { readFileSync } from 'node:fs';
+
+          const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
+          const repo = process.env.GITHUB_REPOSITORY;
+          const endpoint = `${process.env.GITHUB_API_URL}/repos/${repo}/pulls/${event.pull_request.number}`;
+          const headers = {
+            Authorization: `Bearer ${process.env.GH_TOKEN}`,
+            Accept: 'application/vnd.github+json',
+          };
+
+          async function get(url) {
+            const response = await fetch(url, { headers, signal: AbortSignal.timeout(15000) });
+            if (!response.ok) {
+              throw new Error(`GitHub API returned ${response.status} for ${new URL(url).pathname}`);
+            }
+            return response;
+          }
+
+          const pr = await (await get(endpoint)).json();
+          if (pr.state !== 'open' || pr.draft || pr.base.ref !== 'develop' ||
+              pr.head.sha !== event.pull_request.head.sha) {
+            throw new Error('The PR must be open and ready for review on the current develop-bound commit.');
+          }
+
+          const repositoryOwner = pr.base.repo.owner;
+          const owner = (process.env.PR_APPROVAL_OWNER?.trim() ||
+            (repositoryOwner.type === 'User' ? repositoryOwner.login : '')).toLowerCase();
+          if (!owner) throw new Error('Set PR_APPROVAL_OWNER to a GitHub username for organization repositories.');
+
+          if (pr.user.login.toLowerCase() === owner) {
+            console.log('The designated owner opened this PR. No human approval is required.');
+            process.exit(0);
+          }
+
+          // GitHub returns reviews in chronological order, including across pages.
+          let latestOwnerReview;
+          let hasNextPage = true;
+          for (let page = 1; hasNextPage; page += 1) {
+            const response = await get(`${endpoint}/reviews?per_page=100&page=${page}`);
+            for (const review of await response.json()) {
+              if (review.user?.login.toLowerCase() === owner &&
+                  ['APPROVED', 'CHANGES_REQUESTED', 'DISMISSED'].includes(review.state)) {
+                latestOwnerReview = review;
+              }
+            }
+            hasNextPage = /;\s*rel="next"/.test(response.headers.get('link') ?? '');
+          }
+
+          if (latestOwnerReview?.state !== 'APPROVED' || latestOwnerReview.commit_id !== pr.head.sha) {
+            throw new Error(`Current commit needs approval from: ${owner}`);
+          }
+          console.log(`Current commit approved by ${owner}.`);
+          JS

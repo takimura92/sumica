@@ -1,0 +1,19 @@
+language: "ja-JP"
+
+reviews:
+  profile: "chill"
+  fail_commit_status: true
+  auto_approvals:
+    enabled: false
+  auto_review:
+    enabled: true
+    auto_incremental_review: true
+    auto_pause_after_reviewed_commits: 0
+    drafts: false
+    base_branches:
+      - "^develop$"
+  path_instructions:
+    - path: "**/*"
+      instructions: |
+        PR本文の受け入れ条件を確認し、動作の不具合、回帰、権限の不備を優先する。
+        変更に関連する AGENTS.md と docs/README.md から参照される設計・開発ルールに照らして指摘する。
