@@ -30,17 +30,35 @@
 - タイトルはコミット件名と同じ形式にする。GitHubのPR作成画面では、[PRテンプレート](../.github/pull_request_template.md) が既定ブランチに入った後に本文へ自動挿入される。見出しを残し、必須欄で該当しない項目には「なし」と記載する。
 - 未完成の共有はDraft PRにし、レビュー可能になったらReadyへ変更する。
 - UI変更には画像または動画を添える。DB変更にはマイグレーション、RLS確認結果、設計書の更新を含める。[DBマイグレーション手順](db-migrations.md)
-- `develop` 宛てのPRでは、最新コミットに対するCodeRabbitの承認を必須とする。PR作成者が `takimura92` 以外の場合は、`takimura92` の承認も必要とする。指摘への対応とCIの成功を確認してからマージする。
+- `develop` 宛てのPRは、Ready状態で最新コミットのCodeRabbitレビューが完了し、CIが成功したらマージできる。PR作成者が `takimura92` 以外の場合は、`takimura92` が指摘を確認し、最新コミットを **Approve** する。追加push後は新しいレビューと、メンバーのPRなら所有者の再承認を待つ。指摘を残すかどうかは所有者が判断する。
 - MVPが完成したら `develop` から `main` へのリリースPRを作る。`main` の承認ルールはリリース時に決める。
 - 自動レビューが開始しない場合や全差分を再確認したい場合は、PRに `@coderabbitai full review` とコメントする。
 
 ## CodeRabbitの導入
 
 1. リポジトリ所有者がCodeRabbitにGitHubでログインし、`Only select repositories` で `takimura92/sumica` を選んでGitHub Appをインストールする。[GitHub連携手順](https://docs.coderabbit.ai/platforms/github-com)
-2. [CodeRabbit設定](../.coderabbit.yaml) と [承認チェック](../.github/workflows/pr-approvals.yml) を `develop` に反映する。CodeRabbitの自動承認にはEssentials以上が必要。[自動承認の仕様](https://docs.coderabbit.ai/pr-reviews/automatic-approvals)
-3. GitHubの **Settings → Rules → Rulesets** で、`develop` 用にコードオーナー承認を必須にするルールセットを有効にする。[CODEOWNERS](../.github/CODEOWNERS) はGitHub ActionsとCodeRabbitの設定変更を対象とする。管理者が `takimura92` のみであることを確認し、このルールセットに限り管理者のバイパスを **For pull requests only** にする。[GitHubのルールセット設定](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/creating-rulesets-for-a-repository)
-4. メンバーと所有者がそれぞれReady状態のテストPRを作り、必要な承認がそろうと `Required PR approvals` が成功することを確認する。追加pushと同じコミットへの承認取り消しの後にチェックが再実行され、必要な承認が欠けた状態では失敗することも確認する。承認取り消し後は新しいチェック結果が出るまでマージを待つ。
-5. テスト後、`develop` のPRとCIを必須にするルールセットに `Required PR approvals`（提供元はGitHub Actions）を追加する。GitHub標準の必須承認数は1件にし、新しいコミットが追加されたら古い承認を取り消す設定を有効にする。このルールセットにバイパスを設定しない。
+2. [CodeRabbit設定](../.coderabbit.yaml) と [承認チェック](../.github/workflows/pr-approvals.yml) を `develop` に反映する。個人所有のリポジトリでは既定でリポジトリ所有者を承認者にする。Organization所有の場合や別の担当者を指定する場合は、**Settings → Secrets and variables → Actions → Variables** に `PR_APPROVAL_OWNER` を作成してGitHubユーザー名を入力し、必要に応じて [CODEOWNERS](../.github/CODEOWNERS) の担当者も更新する。
+3. 所有者とメンバーがテストPRを作り、下記の手順でチェックの結果を確認する。CodeRabbitの過去の **Request changes** がマージを止めている場合は、所有者が該当レビューを **Dismiss review** で取り消す。[自動承認を無効にした場合の挙動](https://docs.coderabbit.ai/pr-reviews/automatic-approvals#turn-off-automatic-approvals)
+4. **Settings → Rules → Rulesets → New ruleset → New branch ruleset** で、対象を `develop`、状態を **Active** にする。**Require a pull request before merging** を有効にし、**Required approvals** は **0** にする。最新pushに対するGitHub標準の承認要件と **Require conversation resolution before merging** はオフにする。このルールセットにはバイパスを追加しない。
+5. 同じルールセットで **Require status checks to pass before merging** を有効にし、次のチェックを追加する。チェックが一覧に出るよう、先にテストPRで実行する。[GitHubのルールセット設定](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/creating-rulesets-for-a-repository)
+
+   | チェック | 提供元 |
+   | --- | --- |
+   | `Required PR approvals` | GitHub Actions |
+   | `Lint and typecheck` | GitHub Actions |
+   | `Branch, title, and commits` | GitHub Actions |
+   | `CodeRabbit` | CodeRabbit |
+
+6. 承認チェックやCIの定義を保護するため、`develop` に別のルールセットを作り、[CODEOWNERS](../.github/CODEOWNERS) の承認を必須にする。標準の承認数は0にする。管理者が `takimura92` のみの場合、このルールセットに限り管理者に **For pull requests only** のバイパスを付ける。所有者自身が設定変更PRを出す場合も、手順4・5の必須チェックは適用される。
+
+公開リポジトリではGitHub Freeでルールセットを利用できる。非公開リポジトリでは個人所有ならGitHub Pro、Organization所有ならGitHub TeamまたはEnterprise Cloudが必要。CodeRabbitでPRレビューを利用できるプランも確認する。[GitHubの利用条件](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets) · [CodeRabbitのプラン](https://docs.coderabbit.ai/management/plans)
+
+### マージ条件の確認
+
+- 所有者のReady PRで、指摘が残っていても最新コミットのCodeRabbitチェックが `Finished`（`Review completed`）になり、CIと承認チェックが成功すればマージ可能になることを確認する。
+- メンバーのReady PRで、CodeRabbitとCIの完了後も所有者の承認が付くまでマージできないことを確認する。他のメンバーのApproveでは通過せず、所有者が最新コミットをApproveすると通過する。
+- 追加pushで古い承認が使えなくなること、所有者の承認を取り消すと再実行されたチェックが失敗すること、Draft PRがマージできないことを確認する。承認の取り消しや変更要求からチェック結果が更新されるまでは時間差があるため、その間はマージを待つ。
+- CodeRabbitチェックは、レビュー中、エラー、キャンセル、未報告の場合にマージを止める。GitHub上ではスキップや利用上限も必須チェックを通過するため、最新コミットの結果を開いて `Review completed` を確認する。レビューが実行されていなければマージせず、`@coderabbitai full review` で再依頼する。チェックの成功だけで全ファイルのレビュー完了を保証することはできない。[CodeRabbitチェックの仕様](https://docs.coderabbit.ai/pr-reviews/status-check)
 
 新しい必須チェックが実行されずマージが止まった場合は、管理者が `Required PR approvals` の必須指定だけを一時的に解除する。復旧中は既存のCIとコードオーナー承認を適用し、PR上で必要な承認を確認する。原因を解消してテストPRで再確認した後、必須指定に戻す。
 
