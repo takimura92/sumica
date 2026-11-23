@@ -38,9 +38,11 @@
 
 1. リポジトリ所有者がCodeRabbitにGitHubでログインし、`Only select repositories` で `takimura92/sumica` を選んでGitHub Appをインストールする。[GitHub連携手順](https://docs.coderabbit.ai/platforms/github-com)
 2. [CodeRabbit設定](../.coderabbit.yaml) と [承認チェック](../.github/workflows/pr-approvals.yml) を `develop` に反映する。CodeRabbitの自動承認にはEssentials以上が必要。[自動承認の仕様](https://docs.coderabbit.ai/pr-reviews/automatic-approvals)
-3. GitHubの **Settings → Rules → Rulesets** で、`develop` のPRとCIを必須にするルールセットを有効にし、`Required PR approvals`（提供元はGitHub Actions）を必須チェックに追加する。GitHub標準の必須承認数は1件にして、新しいコミットが追加されたら古い承認を取り消す設定を有効にする。このルールセットにバイパスを設定しない。
-4. `develop` 用に別のルールセットを作り、コードオーナーの承認を必須にする。[CODEOWNERS](../.github/CODEOWNERS) はGitHub ActionsとCodeRabbitの設定変更を対象とする。管理者が `takimura92` のみであることを確認し、このルールセットに限り管理者のバイパスを **For pull requests only** にする。所有者自身が設定変更PRを出した場合でも、手順3の承認チェックとCIは適用される。[GitHubのルールセット設定](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/creating-rulesets-for-a-repository)
-5. メンバーと所有者がそれぞれReady状態のPRを作り、必要な承認がそろうまでマージできないことと、追加pushで承認が必要になることを確認する。
+3. GitHubの **Settings → Rules → Rulesets** で、`develop` 用にコードオーナー承認を必須にするルールセットを有効にする。[CODEOWNERS](../.github/CODEOWNERS) はGitHub ActionsとCodeRabbitの設定変更を対象とする。管理者が `takimura92` のみであることを確認し、このルールセットに限り管理者のバイパスを **For pull requests only** にする。[GitHubのルールセット設定](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/creating-rulesets-for-a-repository)
+4. メンバーと所有者がそれぞれReady状態のテストPRを作り、必要な承認がそろうと `Required PR approvals` が成功することを確認する。追加pushと同じコミットへの承認取り消しの後にチェックが再実行され、必要な承認が欠けた状態では失敗することも確認する。承認取り消し後は新しいチェック結果が出るまでマージを待つ。
+5. テスト後、`develop` のPRとCIを必須にするルールセットに `Required PR approvals`（提供元はGitHub Actions）を追加する。GitHub標準の必須承認数は1件にし、新しいコミットが追加されたら古い承認を取り消す設定を有効にする。このルールセットにバイパスを設定しない。
+
+新しい必須チェックが実行されずマージが止まった場合は、管理者が `Required PR approvals` の必須指定だけを一時的に解除する。復旧中は既存のCIとコードオーナー承認を適用し、PR上で必要な承認を確認する。原因を解消してテストPRで再確認した後、必須指定に戻す。
 
 ## レビュー観点
 
