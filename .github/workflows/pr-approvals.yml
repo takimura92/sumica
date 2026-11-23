@@ -1,0 +1,71 @@
+name: PR approvals
+
+on:
+  pull_request:
+    branches: [develop]
+    types: [opened, reopened, synchronize, edited, ready_for_review, converted_to_draft]
+  pull_request_review:
+    types: [submitted, dismissed]
+
+permissions:
+  pull-requests: read
+
+concurrency:
+  group: pr-approvals-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  approvals:
+    name: Required PR approvals
+    if: github.event.pull_request.base.ref == 'develop'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Verify approvals for the current commit
+        shell: bash
+        run: |
+          node --input-type=module <<'JS'
+          import { readFileSync } from 'node:fs';
+
+          const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
+          const repo = process.env.GITHUB_REPOSITORY;
+          const endpoint = `${process.env.GITHUB_API_URL}/repos/${repo}/pulls/${event.pull_request.number}`;
+          const headers = {
+            Authorization: `Bearer ${process.env.GH_TOKEN}`,
+            Accept: 'application/vnd.github+json',
+          };
+
+          async function get(url) {
+            const response = await fetch(url, { headers });
+            if (!response.ok) throw new Error(`GitHub API returned ${response.status}`);
+            return response;
+          }
+
+          const pr = await (await get(endpoint)).json();
+          if (pr.draft || pr.base.ref !== 'develop' || pr.head.sha !== event.pull_request.head.sha) {
+            throw new Error('The PR must be ready for review on the current develop-bound commit.');
+          }
+
+          const latestReviews = new Map();
+          let page = `${endpoint}/reviews?per_page=100`;
+          while (page) {
+            const response = await get(page);
+            for (const review of await response.json()) {
+              if (review.user && ['APPROVED', 'CHANGES_REQUESTED', 'DISMISSED'].includes(review.state)) {
+                latestReviews.set(review.user.login.toLowerCase(), review);
+              }
+            }
+            page = response.headers.get('link')?.match(/<([^>]+)>; rel="next"/)?.[1];
+          }
+
+          const owner = repo.split('/')[0].toLowerCase();
+          const required = ['coderabbitai[bot]'];
+          if (pr.user.login.toLowerCase() !== owner) required.push(owner);
+
+          const missing = required.filter((login) => {
+            const review = latestReviews.get(login);
+            return review?.state !== 'APPROVED' || review.commit_id !== pr.head.sha;
+          });
+          if (missing.length) throw new Error(`Current commit needs approval from: ${missing.join(', ')}`);
+          JS

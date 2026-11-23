@@ -30,7 +30,17 @@
 - タイトルはコミット件名と同じ形式にする。GitHubのPR作成画面では、[PRテンプレート](../.github/pull_request_template.md) が既定ブランチに入った後に本文へ自動挿入される。見出しを残し、必須欄で該当しない項目には「なし」と記載する。
 - 未完成の共有はDraft PRにし、レビュー可能になったらReadyへ変更する。
 - UI変更には画像または動画を添える。DB変更にはマイグレーション、RLS確認結果、設計書の更新を含める。[DBマイグレーション手順](db-migrations.md)
-- 原則として作成者以外のレビューを受けてからマージする。
+- `develop` 宛てのPRでは、最新コミットに対するCodeRabbitの承認を必須とする。PR作成者が `takimura92` 以外の場合は、`takimura92` の承認も必要とする。指摘への対応とCIの成功を確認してからマージする。
+- MVPが完成したら `develop` から `main` へのリリースPRを作る。`main` の承認ルールはリリース時に決める。
+- 自動レビューが開始しない場合や全差分を再確認したい場合は、PRに `@coderabbitai full review` とコメントする。
+
+## CodeRabbitの導入
+
+1. リポジトリ所有者がCodeRabbitにGitHubでログインし、`Only select repositories` で `takimura92/sumica` を選んでGitHub Appをインストールする。[GitHub連携手順](https://docs.coderabbit.ai/platforms/github-com)
+2. [CodeRabbit設定](../.coderabbit.yaml) と [承認チェック](../.github/workflows/pr-approvals.yml) を `develop` に反映する。CodeRabbitの自動承認にはEssentials以上が必要。[自動承認の仕様](https://docs.coderabbit.ai/pr-reviews/automatic-approvals)
+3. GitHubの **Settings → Rules → Rulesets** で、`develop` のPRとCIを必須にするルールセットを有効にし、`Required PR approvals`（提供元はGitHub Actions）を必須チェックに追加する。GitHub標準の必須承認数は1件にして、新しいコミットが追加されたら古い承認を取り消す設定を有効にする。このルールセットにバイパスを設定しない。
+4. `develop` 用に別のルールセットを作り、コードオーナーの承認を必須にする。[CODEOWNERS](../.github/CODEOWNERS) はGitHub ActionsとCodeRabbitの設定変更を対象とする。管理者が `takimura92` のみであることを確認し、このルールセットに限り管理者のバイパスを **For pull requests only** にする。所有者自身が設定変更PRを出した場合でも、手順3の承認チェックとCIは適用される。[GitHubのルールセット設定](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/creating-rulesets-for-a-repository)
+5. メンバーと所有者がそれぞれReady状態のPRを作り、必要な承認がそろうまでマージできないことと、追加pushで承認が必要になることを確認する。
 
 ## レビュー観点
 
@@ -52,7 +62,7 @@ corepack pnpm typecheck
 - pre-commitフックと [CI](../.github/workflows/ci.yml) は同じ2コマンドを実行する。チェックを追加したら両方を更新する。
 - commit-msgフックは件名の形式と既知のAIツール名を含む trailer を検証する。[PR検証](../.github/workflows/pr-validation.yml) はブランチ名、PRタイトル、PRに含まれるマージコミット以外のコミットを検証する。
 - `--no-verify` は緊急時に限り、PR本文に理由を書く。GitHub Actionsの検証は引き続き実行される。
-- GitHubでレビューやチェックの成功をマージの必須条件にする場合は、対象ブランチのルールセットに承認1件と `Branch, title, and commits`、`Lint and typecheck` を設定する。
+- GitHubでCIの成功をマージの必須条件にする場合は、対象ブランチのルールセットで `Branch, title, and commits` と `Lint and typecheck` を必須ステータスチェックに設定する。
 
 ## 秘密情報と依存関係
 
