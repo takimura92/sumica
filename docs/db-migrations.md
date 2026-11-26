@@ -28,3 +28,28 @@
 Preview・Productionへの反映経路は環境構築時に決める。適用前に対象のプロジェクトと差分を確認し、同じマイグレーションをローカルまたはPreviewで検証する。共有環境に緊急修正を行った場合は、変更内容と実施時刻を記録し、同等のSQLと設計変更をリポジトリへ反映する。マイグレーション履歴と実スキーマを突き合わせてから通常の適用を再開する。
 
 [Supabase公式のマイグレーションガイド](https://supabase.com/docs/guides/local-development/database-migrations)
+
+## 初期スキーマの適用
+
+ローカルで未使用の環境を用意し、プロジェクトルートで次を実行する。このリポジトリの `config.toml` は Supabase CLI 2.101.0 で生成しており、以下はCLI 2.xのコマンド。バージョンを固定する場合は、各コマンドの `supabase` を `npx --yes supabase@2.101.0` に置き換える。シードは無効で、マイグレーションから空のスキーマを構築する。
+
+```sh
+supabase start
+supabase migration list --local
+```
+
+ローカルのデータを消去できることを確認済みの使い捨て環境で、初期構築を再検証する場合は `supabase db reset --local` を実行する。
+
+ホスト環境への初回反映は、対象プロジェクトの `public` に既存アプリテーブルがなく、Authユーザーも未登録であることを確認してから行う。既存テーブルやAuthユーザーがある場合は、実スキーマと履歴の照合・プロフィールのバックフィルが必要になる。
+
+プロジェクトを作成済みなら、そのプロジェクトの参照IDを使う。`supabase link` はCLIの接続先を設定し、`supabase db push --dry-run` は適用予定を表示する。最後の `supabase db push` でホストDBに変更が入る。アプリからの接続設定は別途行う。
+
+```sh
+supabase login
+supabase link --project-ref <project-ref>
+supabase migration list --linked
+supabase db push --dry-run
+supabase db push
+```
+
+適用後は新規Authユーザーのプロフィール生成、認証済みユーザー間のデータ分離、共有データの参照権限を確認する。

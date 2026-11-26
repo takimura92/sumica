@@ -1,60 +1,570 @@
 # データ設計
 
-Supabase/PostgreSQL向けの論理設計。型と多重度はNotionのER図をベースにしている。SQL、制約、削除時の動作、RLSポリシーの詳細はマイグレーションの設計時に確定する。
+`public` の18テーブルを [初期マイグレーション](../supabase/migrations/20261125090000_initial_schema.sql) で定義する。`AUTH_USERS` は既存の Supabase Auth テーブルへの参照を表す。複合キーの組は各テーブルの説明を参照する。
 
 ```mermaid
 erDiagram
-    PROFILES ||--o{ USER_LOCATIONS : "住所"
-    PROFILES ||--o{ ROOMS : "部屋・場所"
-    PROFILES ||--o{ NOTIFICATION_SETTINGS : "通知設定"
-    PROFILES ||--o{ PUSH_TOKENS : "端末"
-    ROOM_TEMPLATES o|--o{ ROOMS : "作成元"
-    ROOMS ||--o{ FURNITURE : "家具"
-    ROOMS ||--o{ ROOM_STRUCTURES : "窓・ドア"
-    ROOMS ||--o{ CLEANING_TARGETS : "清掃対象"
-    FURNITURE o|--o{ CLEANING_TARGETS : "関連家具"
-    CLEANING_TARGETS ||--o{ MAINTENANCE_LOGS : "清掃履歴"
-    USER_LOCATIONS o|--o{ ENVIRONMENT_READINGS : "屋外測定地点"
-    ROOMS o|--o{ ENVIRONMENT_READINGS : "室内測定場所"
-    ROOMS ||--o{ RISK_ASSESSMENTS : "評価対象の部屋"
-    CLEANING_TARGETS o|--o{ RISK_ASSESSMENTS : "評価対象の清掃対象"
-    RISK_ASSESSMENTS ||--o{ RISK_FACTORS : "評価理由"
-    ROOM_TEMPLATES ||--o{ TEMPLATE_FURNITURE : "家具の初期配置"
-    ROOM_TEMPLATES ||--o{ TEMPLATE_STRUCTURES : "窓・ドアの初期配置"
-    CLEANING_TARGETS o|--o{ NOTIFICATION_SETTINGS : "対象別通知"
-    NOTIFICATION_SETTINGS ||--o{ NOTIFICATIONS : "配信設定"
-    PROFILES ||--o{ NOTIFICATIONS : "受信者"
+    AUTH_USERS ||--o| PROFILES : "Authユーザーのプロフィール"
+    AUTH_USERS {
+        uuid id PK
+    }
+    %% ユーザー・地域管理
+    PROFILES ||--o| USER_LOCATIONS : "地域を設定する"
+    REGIONS ||--o{ USER_LOCATIONS : "地域情報を提供する"
+
+    %% 部屋・家具管理
+    PROFILES ||--o{ ROOMS : "部屋を所有する"
+    ROOMS ||--o{ FURNITURE : "家具を配置する"
+    ROOMS ||--o{ ROOM_STRUCTURES : "構造物を持つ"
+    FURNITURE_CATALOG ||--o{ FURNITURE : "家具属性を提供する"
+
+    %% 清掃管理
+    ROOMS ||--o{ CLEANING_TARGETS : "清掃対象を持つ"
+    FURNITURE o|--o{ CLEANING_TARGETS : "清掃対象に紐付く"
+    CLEANING_TARGETS ||--o{ MAINTENANCE_LOGS : "清掃履歴を持つ"
+
+    %% 環境データ管理
+    ROOMS o|--o{ ENVIRONMENT_READINGS : "室内環境を記録する"
+    REGIONS o|--o{ ENVIRONMENT_READINGS : "屋外環境を記録する"
+
+    %% リスク評価
+    ROOMS ||--o{ RISK_ASSESSMENTS : "リスク評価を持つ"
+    CLEANING_TARGETS o|--o{ RISK_ASSESSMENTS : "個別評価を持つ"
+    RISK_ASSESSMENTS ||--o{ RISK_FACTORS : "評価要因を持つ"
+
+    %% テンプレート管理
+    ROOM_TEMPLATES ||--o{ TEMPLATE_FURNITURE : "初期家具を持つ"
+    ROOM_TEMPLATES ||--o{ TEMPLATE_STRUCTURES : "初期構造物を持つ"
+    FURNITURE_CATALOG ||--o{ TEMPLATE_FURNITURE : "家具属性を提供する"
+
+    %% 通知管理
+    PROFILES ||--o{ NOTIFICATION_SETTINGS : "通知を設定する"
+    PROFILES ||--o{ PUSH_TOKENS : "通知先端末を持つ"
+    PROFILES ||--o{ NOTIFICATIONS : "通知を受け取る"
+    CLEANING_TARGETS o|--o{ NOTIFICATION_SETTINGS : "通知対象となる"
+    CLEANING_TARGETS o|--o{ NOTIFICATIONS : "通知に紐付く"
+    NOTIFICATION_SETTINGS ||--o{ NOTIFICATIONS : "通知を生成する"
+
+    %% テーブル定義
+    PROFILES {
+        uuid id PK,FK
+        timestamptz created_at
+    }
+
+    REGIONS {
+        uuid id PK
+        text municipality_code UK
+        text prefecture
+        text municipality
+        double_precision latitude
+        double_precision longitude
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    USER_LOCATIONS {
+        uuid id PK
+        uuid profile_id FK,UK
+        uuid region_id FK
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    ROOMS {
+        uuid id PK
+        uuid profile_id FK
+        text name
+        text room_type
+        double_precision area_tatami
+        jsonb shape_vertices
+        text floor_material
+        boolean layout_enabled
+        timestamptz created_at
+        timestamptz updated_at
+        timestamptz deleted_at
+    }
+
+    FURNITURE_CATALOG {
+        uuid id PK
+        text name
+        text furniture_type
+        text material
+        text bottom_clearance_type
+        double_precision default_width
+        double_precision default_depth
+        text image_asset_path
+        boolean is_active
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    FURNITURE {
+        uuid id PK,UK "複合UNIQUE"
+        uuid room_id FK,UK "複合UNIQUE"
+        uuid catalog_id FK
+        text name
+        double_precision x
+        double_precision y
+        double_precision width
+        double_precision depth
+        double_precision rotation
+        timestamptz created_at
+        timestamptz updated_at
+        timestamptz deleted_at
+    }
+
+    ROOM_STRUCTURES {
+        uuid id PK
+        uuid room_id FK
+        text structure_type
+        double_precision x
+        double_precision y
+        double_precision width
+        double_precision depth
+        double_precision rotation
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    CLEANING_TARGETS {
+        uuid id PK,UK "複合UNIQUE"
+        uuid room_id FK,UK "複合UNIQUE"
+        uuid furniture_id FK
+        text target_type
+        text name
+        text default_activity_type
+        boolean is_active
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    MAINTENANCE_LOGS {
+        uuid id PK
+        uuid cleaning_target_id FK
+        text activity_type
+        timestamptz performed_at
+        text note
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    ENVIRONMENT_READINGS {
+        uuid id PK
+        uuid room_id FK
+        uuid region_id FK
+        text environment_type
+        double_precision temperature
+        double_precision humidity
+        text source
+        timestamptz measured_at
+        timestamptz created_at
+    }
+
+    RISK_ASSESSMENTS {
+        uuid id PK
+        uuid room_id FK
+        uuid cleaning_target_id FK
+        text assessment_scope
+        text assessment_type
+        double_precision score
+        double_precision growth_score
+        double_precision cleaning_score
+        double_precision material_score
+        double_precision placement_score
+        text risk_level
+        text algorithm_version
+        timestamptz assessed_at
+        timestamptz created_at
+    }
+
+    RISK_FACTORS {
+        uuid id PK
+        uuid risk_assessment_id FK
+        text factor_code
+        text title
+        text description
+        double_precision score_contribution
+        timestamptz created_at
+    }
+
+    ROOM_TEMPLATES {
+        uuid id PK
+        text name
+        text room_type
+        double_precision area_tatami
+        jsonb shape_vertices
+        text floor_material
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    TEMPLATE_FURNITURE {
+        uuid id PK
+        uuid template_id FK
+        uuid catalog_id FK
+        double_precision x
+        double_precision y
+        double_precision width
+        double_precision depth
+        double_precision rotation
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    TEMPLATE_STRUCTURES {
+        uuid id PK
+        uuid template_id FK
+        text structure_type
+        double_precision x
+        double_precision y
+        double_precision width
+        double_precision depth
+        double_precision rotation
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    NOTIFICATION_SETTINGS {
+        uuid id PK,UK "複合UNIQUE"
+        uuid profile_id FK,UK "複合UNIQUE"
+        uuid cleaning_target_id FK
+        text notification_type
+        boolean enabled
+        text frequency
+        time notify_at
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    PUSH_TOKENS {
+        uuid id PK
+        uuid profile_id FK
+        text expo_push_token UK
+        text device_name
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    NOTIFICATIONS {
+        uuid id PK
+        uuid profile_id FK
+        uuid notification_setting_id FK
+        uuid cleaning_target_id FK
+        text title
+        text body
+        text status
+        timestamptz scheduled_at
+        timestamptz sent_at
+        timestamptz created_at
+        timestamptz updated_at
+    }
 ```
 
-## テーブルとカラム
+## テーブル定義
 
-全テーブルに UUID の主キー `id` を持つ。型表記は論理型。
+`double precision` は倍精度浮動小数点。PKはUUID、`profiles.id` 以外は `gen_random_uuid()` を既定値とする。各日時は `timestamptz`、通知時刻だけはタイムゾーンなしの `time` とする。
 
-| テーブル | 外部キー | その他のカラム |
-| --- | --- | --- |
-| `profiles` | — | `created_at` (timestamp) |
-| `user_locations` | `profile_id → profiles` | `address` (string)、`latitude`, `longitude` (float) |
-| `rooms` | `profile_id → profiles`、`source_template_id → room_templates` | `name`, `room_type`, `floor_material` (string)、`width`, `depth`, `height` (float)、`layout_enabled` (boolean) |
-| `furniture` | `room_id → rooms` | `name`, `furniture_type`, `model_asset_path` (string)、`x`, `y`, `width`, `depth`, `rotation`, `height`, `position_z` (float) |
-| `room_structures` | `room_id → rooms` | `structure_type` (string)、`x`, `y`, `width`, `depth`, `rotation`, `height`, `position_z` (float) |
-| `cleaning_targets` | `room_id → rooms`、`furniture_id → furniture` | `target_type`, `name` (string)、`is_active` (boolean) |
-| `maintenance_logs` | `cleaning_target_id → cleaning_targets` | `activity_type`, `note` (string)、`performed_at` (timestamp) |
-| `environment_readings` | `room_id → rooms`、`user_location_id → user_locations` | `environment_type`, `source` (string)、`temperature`, `humidity` (float)、`measured_at` (timestamp) |
-| `risk_assessments` | `room_id → rooms`、`cleaning_target_id → cleaning_targets` | `assessment_scope`, `risk_level`, `data_completeness`, `algorithm_version` (string)、`score` (float)、`assessed_at` (timestamp) |
-| `risk_factors` | `risk_assessment_id → risk_assessments` | `factor_code`, `title`, `description` (string)、`score_contribution` (float) |
-| `room_templates` | — | `name`, `room_type`, `floor_material` (string)、`width`, `depth` (float) |
-| `template_furniture` | `template_id → room_templates` | `furniture_type` (string)、`x`, `y`, `width`, `depth`, `rotation` (float) |
-| `template_structures` | `template_id → room_templates` | `structure_type` (string)、`x`, `y`, `width`, `depth`, `rotation` (float) |
-| `notification_settings` | `profile_id → profiles`、`cleaning_target_id → cleaning_targets` | `notification_type`, `frequency` (string)、`enabled` (boolean)、`notify_at` (time) |
-| `push_tokens` | `profile_id → profiles` | `expo_push_token`, `device_name` (string)、`updated_at` (timestamp) |
-| `notifications` | `profile_id → profiles`、`notification_setting_id → notification_settings`、`cleaning_target_id → cleaning_targets` ※ | `title`, `body`, `status` (string)、`scheduled_at`, `sent_at` (timestamp) |
+### `profiles`
 
-※ 元資料では通知の `cleaning_target_id` がFKと記載されている。ER図では対応する線が省略されているため、必須性と多重度は実装前に決める。
+ユーザーの基本情報。 Authの新規登録後にDBトリガーで作成する。アカウントの削除に追従する。
 
-## 実装に引き継ぐ要件
+| カラム名 | データ型 | 制約・初期値 | NULL許容 | メモ |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | PK、FK → `auth.users.id`（CASCADE） | 不可 | Supabase AuthユーザーのID |
+| `created_at` | `timestamptz` | DEFAULT `now()` | 不可 | 作成日時 |
 
-- 家具を移動・回転しても家具と清掃対象のIDを維持し、履歴を保持する。ベッド下やタンス裏は家具の作業内容に含め、枕カバーなど独自の履歴を持つものは別の清掃対象にする。
-- 家具を持たない場所も清掃対象にできる。レイアウトの有無にかかわらず清掃履歴を管理できるようにする。
-- 室内環境は部屋、屋外環境は登録住所に対応する。測定日時と取得元を保存し、未入力の室内湿度は欠損値として扱う。
-- 2Dと将来の3Dで床面上の配置データを共用する。高さ、垂直方向の位置、モデルアセットは将来の3D表示を想定した項目。
-- ユーザー単位でデータを分離し、間接的に所有される行も含めてRLSでアクセスを制御する。Authユーザーとプロフィールの対応、部屋と住所を結び付ける方法、外部キー間の整合性はマイグレーション前に決める。
+### `regions`
+
+市区町村単位の地域マスター。
+
+| カラム名 | データ型 | 制約・初期値 | NULL許容 | メモ |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | PK、DEFAULT `gen_random_uuid()` | 不可 | レコードの識別子 |
+| `municipality_code` | `text` | UNIQUE | 不可 | 市区町村コード |
+| `prefecture` | `text` | ― | 不可 | 都道府県名 |
+| `municipality` | `text` | ― | 不可 | 市区町村名 |
+| `latitude` | `double precision` | −90〜90 | 不可 | 市区町村の代表緯度 |
+| `longitude` | `double precision` | −180〜180 | 不可 | 市区町村の代表経度 |
+| `created_at` | `timestamptz` | DEFAULT `now()` | 不可 | 作成日時 |
+| `updated_at` | `timestamptz` | DEFAULT `now()` | 不可 | 最終更新日時。更新トリガーで設定 |
+
+### `user_locations`
+
+ユーザーが設定した地域。
+
+| カラム名 | データ型 | 制約・初期値 | NULL許容 | メモ |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | PK、DEFAULT `gen_random_uuid()` | 不可 | レコードの識別子 |
+| `profile_id` | `uuid` | UNIQUE、FK → `profiles.id`（CASCADE） | 不可 | 所有者のプロフィール |
+| `region_id` | `uuid` | FK → `regions.id`（NO ACTION） | 不可 | 市区町村マスター |
+| `created_at` | `timestamptz` | DEFAULT `now()` | 不可 | 作成日時 |
+| `updated_at` | `timestamptz` | DEFAULT `now()` | 不可 | 最終更新日時。更新トリガーで設定 |
+
+### `rooms`
+
+ユーザーの部屋・間取り情報。 2Dを有効にする場合は頂点配列が必須。部屋の実寸やテンプレートIDは保存しない。
+
+| カラム名 | データ型 | 制約・初期値 | NULL許容 | メモ |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | PK、DEFAULT `gen_random_uuid()` | 不可 | レコードの識別子 |
+| `profile_id` | `uuid` | FK → `profiles.id`（CASCADE） | 不可 | 所有者のプロフィール |
+| `name` | `text` | ― | 不可 | 表示名 |
+| `room_type` | `text` | ― | 不可 | 部屋の種類 |
+| `area_tatami` | `double precision` | 正の有限値 | 可 | 任意の畳数 |
+| `shape_vertices` | `jsonb` | ― | 可 | 時計回りの外周頂点 |
+| `floor_material` | `text` | ― | 可 | 床材。未設定時はNULL |
+| `layout_enabled` | `boolean` | DEFAULT `false` | 不可 | 2D間取りの表示可否 |
+| `created_at` | `timestamptz` | DEFAULT `now()` | 不可 | 作成日時 |
+| `updated_at` | `timestamptz` | DEFAULT `now()` | 不可 | 最終更新日時。更新トリガーで設定 |
+| `deleted_at` | `timestamptz` | ― | 可 | 論理削除日時。未削除時はNULL |
+
+### `furniture_catalog`
+
+家具の共通属性を管理するマスター。 隙間の分類は順に床面に密着、狭く掃除しにくい、十分に空いて掃除しやすい、適用外を表す。NULLは構造不明。
+
+| カラム名 | データ型 | 制約・初期値 | NULL許容 | メモ |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | PK、DEFAULT `gen_random_uuid()` | 不可 | レコードの識別子 |
+| `name` | `text` | ― | 不可 | 表示名 |
+| `furniture_type` | `text` | ― | 不可 | 家具の種類 |
+| `material` | `text` | ― | 可 | 標準的な材質 |
+| `bottom_clearance_type` | `text` | `closed` / `limited` / `accessible` / `not_applicable` | 可 | 家具下の構造的な隙間 |
+| `default_width` | `double precision` | 正の有限値 | 不可 | 追加時の2D初期横幅 |
+| `default_depth` | `double precision` | 正の有限値 | 不可 | 追加時の2D初期奥行き |
+| `image_asset_path` | `text` | ― | 不可 | 2D画像アセットのパス |
+| `is_active` | `boolean` | DEFAULT `true` | 不可 | 家具選択画面への表示可否 |
+| `created_at` | `timestamptz` | DEFAULT `now()` | 不可 | 作成日時 |
+| `updated_at` | `timestamptz` | DEFAULT `now()` | 不可 | 最終更新日時。更新トリガーで設定 |
+
+### `furniture`
+
+ユーザーが配置した家具。 `(id, room_id)` は複合UNIQUE。追加時にマスターの初期サイズをコピーし、配置編集ではIDを維持する。
+
+| カラム名 | データ型 | 制約・初期値 | NULL許容 | メモ |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | PK、DEFAULT `gen_random_uuid()` | 不可 | レコードの識別子 |
+| `room_id` | `uuid` | FK → `rooms.id`（CASCADE） | 不可 | 対象の部屋 |
+| `catalog_id` | `uuid` | FK → `furniture_catalog.id`（NO ACTION） | 不可 | 家具の共通属性 |
+| `name` | `text` | ― | 不可 | 表示名 |
+| `x` | `double precision` | 有限値 | 不可 | 中心点のX仮想座標。右方向が正 |
+| `y` | `double precision` | 有限値 | 不可 | 中心点のY仮想座標。下方向が正 |
+| `width` | `double precision` | 正の有限値 | 不可 | 2D表示上の横幅 |
+| `depth` | `double precision` | 正の有限値 | 不可 | 2D表示上の奥行き |
+| `rotation` | `double precision` | DEFAULT `0`、0以上360未満 | 不可 | 時計回りの回転角度 |
+| `created_at` | `timestamptz` | DEFAULT `now()` | 不可 | 作成日時 |
+| `updated_at` | `timestamptz` | DEFAULT `now()` | 不可 | 最終更新日時。更新トリガーで設定 |
+| `deleted_at` | `timestamptz` | ― | 可 | 論理削除日時。未削除時はNULL |
+
+### `room_structures`
+
+窓・ドアなどの構造物。 壁の外周は部屋の頂点で管理する。
+
+| カラム名 | データ型 | 制約・初期値 | NULL許容 | メモ |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | PK、DEFAULT `gen_random_uuid()` | 不可 | レコードの識別子 |
+| `room_id` | `uuid` | FK → `rooms.id`（CASCADE） | 不可 | 対象の部屋 |
+| `structure_type` | `text` | ― | 不可 | 窓・ドアなどの種類 |
+| `x` | `double precision` | 有限値 | 不可 | 中心点のX仮想座標。右方向が正 |
+| `y` | `double precision` | 有限値 | 不可 | 中心点のY仮想座標。下方向が正 |
+| `width` | `double precision` | 正の有限値 | 不可 | 2D表示上の横幅 |
+| `depth` | `double precision` | 正の有限値 | 不可 | 2D表示上の奥行き |
+| `rotation` | `double precision` | DEFAULT `0`、0以上360未満 | 不可 | 時計回りの回転角度 |
+| `created_at` | `timestamptz` | DEFAULT `now()` | 不可 | 作成日時 |
+| `updated_at` | `timestamptz` | DEFAULT `now()` | 不可 | 最終更新日時。更新トリガーで設定 |
+
+### `cleaning_targets`
+
+掃除・洗濯・乾燥などの管理対象。 `(furniture_id, room_id)` は家具の `(id, room_id)` を参照する。`(id, room_id)` は複合UNIQUE。基本清掃対象だけを家具単位で一意にする。個別管理品は複数作成できる。
+
+| カラム名 | データ型 | 制約・初期値 | NULL許容 | メモ |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | PK、DEFAULT `gen_random_uuid()` | 不可 | レコードの識別子 |
+| `room_id` | `uuid` | FK → `rooms.id`（CASCADE） | 不可 | 対象の部屋 |
+| `furniture_id` | `uuid` | FK → `furniture.id`（複合） | 可 | 同じ部屋の家具。任意の関連付け |
+| `target_type` | `text` | `furniture` / `individual` / `place` | 不可 | 家具本体・個別管理品・場所の分類 |
+| `name` | `text` | ― | 不可 | 表示名 |
+| `default_activity_type` | `text` | `cleaning` / `washing` / `drying` | 不可 | 記録時の既定作業 |
+| `is_active` | `boolean` | DEFAULT `true` | 不可 | 清掃対象の有効・無効 |
+| `created_at` | `timestamptz` | DEFAULT `now()` | 不可 | 作成日時 |
+| `updated_at` | `timestamptz` | DEFAULT `now()` | 不可 | 最終更新日時。更新トリガーで設定 |
+
+### `maintenance_logs`
+
+掃除・洗濯・乾燥の履歴。 最終清掃日は作業履歴から取得する。
+
+| カラム名 | データ型 | 制約・初期値 | NULL許容 | メモ |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | PK、DEFAULT `gen_random_uuid()` | 不可 | レコードの識別子 |
+| `cleaning_target_id` | `uuid` | FK → `cleaning_targets.id`（CASCADE） | 不可 | 対象となる清掃対象 |
+| `activity_type` | `text` | `cleaning` / `washing` / `drying` | 不可 | 実施した作業 |
+| `performed_at` | `timestamptz` | DEFAULT `now()` | 不可 | 作業日時 |
+| `note` | `text` | ― | 可 | 作業メモ |
+| `created_at` | `timestamptz` | DEFAULT `now()` | 不可 | 作成日時 |
+| `updated_at` | `timestamptz` | DEFAULT `now()` | 不可 | 最終更新日時。更新トリガーで設定 |
+
+### `environment_readings`
+
+室内・屋外の温湿度履歴。 室内は部屋のみ、屋外は地域のみを指定する。温度・湿度の少なくとも一方が必要。MVPは室内 `manual`、屋外 `weather_api`。`sensor` は将来の室内データ用。利用者による書き込みは室内手入力に限る。
+
+| カラム名 | データ型 | 制約・初期値 | NULL許容 | メモ |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | PK、DEFAULT `gen_random_uuid()` | 不可 | レコードの識別子 |
+| `room_id` | `uuid` | FK → `rooms.id`（CASCADE） | 可 | 対象の部屋 |
+| `region_id` | `uuid` | FK → `regions.id`（NO ACTION） | 可 | 市区町村マスター |
+| `environment_type` | `text` | `indoor` / `outdoor` | 不可 | 室内・屋外の区別 |
+| `temperature` | `double precision` | 有限値 | 可 | 温度（℃） |
+| `humidity` | `double precision` | 0〜100 | 可 | 相対湿度（%） |
+| `source` | `text` | `manual` / `weather_api` / `sensor` | 不可 | 測定値の取得元 |
+| `measured_at` | `timestamptz` | ― | 不可 | 測定日時 |
+| `created_at` | `timestamptz` | DEFAULT `now()` | 不可 | 作成日時 |
+
+### `risk_assessments`
+
+リスク評価結果。 清掃対象単位は `(cleaning_target_id, room_id)` で同室の対象を参照する。`full` は総合・全項目のスコアが必須、`partial` は総合スコア必須かつ少なくとも1項目がNULL、`unavailable` は総合スコアNULLかつ `unknown`。結果は時系列で追加する。
+
+| カラム名 | データ型 | 制約・初期値 | NULL許容 | メモ |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | PK、DEFAULT `gen_random_uuid()` | 不可 | レコードの識別子 |
+| `room_id` | `uuid` | FK → `rooms.id`（CASCADE） | 不可 | 対象の部屋 |
+| `cleaning_target_id` | `uuid` | FK → `cleaning_targets.id`（複合） | 可 | 対象となる清掃対象 |
+| `assessment_scope` | `text` | `room` / `cleaning_target` | 不可 | 部屋単位・清掃対象単位の区別 |
+| `assessment_type` | `text` | `full` / `partial` / `unavailable` | 不可 | 評価の成立区分 |
+| `score` | `double precision` | 0〜100 | 可 | 総合リスクスコア |
+| `growth_score` | `double precision` | 0〜100 | 可 | 温湿度による増殖リスク G |
+| `cleaning_score` | `double precision` | 0〜100 | 可 | 清掃・洗濯履歴による蓄積リスク C |
+| `material_score` | `double precision` | 0〜100 | 可 | 家具・床材による蓄積リスク F |
+| `placement_score` | `double precision` | 0〜100 | 可 | 家具配置による清掃困難度 P |
+| `risk_level` | `text` | `low` / `medium` / `high` / `unknown` | 不可 | 表示用のリスク区分 |
+| `algorithm_version` | `text` | ― | 不可 | 評価アルゴリズムの識別子 |
+| `assessed_at` | `timestamptz` | ― | 不可 | 評価日時 |
+| `created_at` | `timestamptz` | DEFAULT `now()` | 不可 | 作成日時 |
+
+### `risk_factors`
+
+リスク評価の具体的な理由・要因。
+
+| カラム名 | データ型 | 制約・初期値 | NULL許容 | メモ |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | PK、DEFAULT `gen_random_uuid()` | 不可 | レコードの識別子 |
+| `risk_assessment_id` | `uuid` | FK → `risk_assessments.id`（CASCADE） | 不可 | 理由に対応する評価 |
+| `factor_code` | `text` | ― | 不可 | 要因の識別コード |
+| `title` | `text` | ― | 不可 | 表示用の見出し |
+| `description` | `text` | ― | 不可 | 評価理由の説明文 |
+| `score_contribution` | `double precision` | 有限値 | 可 | 要因のスコアへの寄与 |
+| `created_at` | `timestamptz` | DEFAULT `now()` | 不可 | 作成日時 |
+
+### `room_templates`
+
+部屋の初期形状・レイアウト。 選択した形状と配置をユーザーの部屋・家具・構造物へコピーする。コピー後は独立して編集する。
+
+| カラム名 | データ型 | 制約・初期値 | NULL許容 | メモ |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | PK、DEFAULT `gen_random_uuid()` | 不可 | レコードの識別子 |
+| `name` | `text` | ― | 不可 | 表示名 |
+| `room_type` | `text` | ― | 不可 | 部屋の種類 |
+| `area_tatami` | `double precision` | 正の有限値 | 可 | 任意の畳数 |
+| `shape_vertices` | `jsonb` | ― | 不可 | 時計回りの外周頂点 |
+| `floor_material` | `text` | ― | 可 | 床材。未設定時はNULL |
+| `created_at` | `timestamptz` | DEFAULT `now()` | 不可 | 作成日時 |
+| `updated_at` | `timestamptz` | DEFAULT `now()` | 不可 | 最終更新日時。更新トリガーで設定 |
+
+### `template_furniture`
+
+部屋テンプレート内の家具の初期配置。
+
+| カラム名 | データ型 | 制約・初期値 | NULL許容 | メモ |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | PK、DEFAULT `gen_random_uuid()` | 不可 | レコードの識別子 |
+| `template_id` | `uuid` | FK → `room_templates.id`（CASCADE） | 不可 | コピー元レイアウトのテンプレート |
+| `catalog_id` | `uuid` | FK → `furniture_catalog.id`（NO ACTION） | 不可 | 家具の共通属性 |
+| `x` | `double precision` | 有限値 | 不可 | 中心点のX仮想座標。右方向が正 |
+| `y` | `double precision` | 有限値 | 不可 | 中心点のY仮想座標。下方向が正 |
+| `width` | `double precision` | 正の有限値 | 不可 | 2D表示上の横幅 |
+| `depth` | `double precision` | 正の有限値 | 不可 | 2D表示上の奥行き |
+| `rotation` | `double precision` | DEFAULT `0`、0以上360未満 | 不可 | 時計回りの回転角度 |
+| `created_at` | `timestamptz` | DEFAULT `now()` | 不可 | 作成日時 |
+| `updated_at` | `timestamptz` | DEFAULT `now()` | 不可 | 最終更新日時。更新トリガーで設定 |
+
+### `template_structures`
+
+部屋テンプレート内の窓・ドアの初期配置。
+
+| カラム名 | データ型 | 制約・初期値 | NULL許容 | メモ |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | PK、DEFAULT `gen_random_uuid()` | 不可 | レコードの識別子 |
+| `template_id` | `uuid` | FK → `room_templates.id`（CASCADE） | 不可 | コピー元レイアウトのテンプレート |
+| `structure_type` | `text` | ― | 不可 | 窓・ドアなどの種類 |
+| `x` | `double precision` | 有限値 | 不可 | 中心点のX仮想座標。右方向が正 |
+| `y` | `double precision` | 有限値 | 不可 | 中心点のY仮想座標。下方向が正 |
+| `width` | `double precision` | 正の有限値 | 不可 | 2D表示上の横幅 |
+| `depth` | `double precision` | 正の有限値 | 不可 | 2D表示上の奥行き |
+| `rotation` | `double precision` | DEFAULT `0`、0以上360未満 | 不可 | 時計回りの回転角度 |
+| `created_at` | `timestamptz` | DEFAULT `now()` | 不可 | 作成日時 |
+| `updated_at` | `timestamptz` | DEFAULT `now()` | 不可 | 最終更新日時。更新トリガーで設定 |
+
+### `notification_settings`
+
+ユーザーの通知設定。 `(id, profile_id)` は複合UNIQUE。清掃対象を指定する場合は同じプロフィールの部屋に属する必要がある。
+
+| カラム名 | データ型 | 制約・初期値 | NULL許容 | メモ |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | PK、DEFAULT `gen_random_uuid()` | 不可 | レコードの識別子 |
+| `profile_id` | `uuid` | FK → `profiles.id`（CASCADE） | 不可 | 所有者のプロフィール |
+| `cleaning_target_id` | `uuid` | FK → `cleaning_targets.id`（NO ACTION） | 可 | 対象となる清掃対象 |
+| `notification_type` | `text` | `cleaning_reminder` / `washing_reminder` / `risk_alert` / `environment_reminder` / `ventilation_suggestion` | 不可 | 通知用途の区分 |
+| `enabled` | `boolean` | DEFAULT `true` | 不可 | 設定の有効・無効 |
+| `frequency` | `text` | `daily` / `weekly` / `biweekly` / `monthly` | 可 | 繰り返し頻度 |
+| `notify_at` | `time` | ― | 可 | 通知予定時刻。MVPでは日本標準時 |
+| `created_at` | `timestamptz` | DEFAULT `now()` | 不可 | 作成日時 |
+| `updated_at` | `timestamptz` | DEFAULT `now()` | 不可 | 最終更新日時。更新トリガーで設定 |
+
+### `push_tokens`
+
+Expo Push Notificationsの送信先。
+
+| カラム名 | データ型 | 制約・初期値 | NULL許容 | メモ |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | PK、DEFAULT `gen_random_uuid()` | 不可 | レコードの識別子 |
+| `profile_id` | `uuid` | FK → `profiles.id`（CASCADE） | 不可 | 所有者のプロフィール |
+| `expo_push_token` | `text` | UNIQUE | 不可 | Expoの通知送信先トークン |
+| `device_name` | `text` | ― | 可 | 端末の表示名 |
+| `created_at` | `timestamptz` | DEFAULT `now()` | 不可 | 作成日時 |
+| `updated_at` | `timestamptz` | DEFAULT `now()` | 不可 | 最終更新日時。更新トリガーで設定 |
+
+### `notifications`
+
+通知の送信予定・送信履歴。 `(notification_setting_id, profile_id)` は同じ所有者の設定を参照する。指定された清掃対象も同一所有者に属する。`sent` は通知サービスの受理を表す。端末への到達は別途扱う。
+
+| カラム名 | データ型 | 制約・初期値 | NULL許容 | メモ |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | PK、DEFAULT `gen_random_uuid()` | 不可 | レコードの識別子 |
+| `profile_id` | `uuid` | FK → `profiles.id`（CASCADE） | 不可 | 所有者のプロフィール |
+| `notification_setting_id` | `uuid` | FK → `notification_settings.id`（複合） | 不可 | 同じ所有者の通知設定 |
+| `cleaning_target_id` | `uuid` | FK → `cleaning_targets.id`（NO ACTION） | 可 | 対象となる清掃対象 |
+| `title` | `text` | ― | 不可 | 表示用の見出し |
+| `body` | `text` | ― | 不可 | 通知の本文 |
+| `status` | `text` | DEFAULT `'pending'`、`pending` / `sent` / `failed` / `cancelled` | 不可 | 配信処理の状態 |
+| `scheduled_at` | `timestamptz` | ― | 不可 | 送信予定日時 |
+| `sent_at` | `timestamptz` | ― | 可 | 通知サービスが送信要求を受理した日時 |
+| `created_at` | `timestamptz` | DEFAULT `now()` | 不可 | 作成日時 |
+| `updated_at` | `timestamptz` | DEFAULT `now()` | 不可 | 最終更新日時。更新トリガーで設定 |
+
+## 形状・配置と履歴
+
+- 仮想座標は画面ピクセルや実寸から独立する。Xは右、Yは下が正。外周は時計回りの4頂点以上で閉じ、先頭頂点を末尾に重ねない。DBは数値の頂点、水平・垂直辺、長さ0の辺、自己交差・接触、向きを検証する。将来のエディターでもドラッグ時に形状を検証し、家具・構造物の部屋内への収まりを扱う。
+- 部屋の畳数・床材は任意。2Dを表示しない浴室・トイレ・廊下でも清掃リストから履歴を管理する。家具と構造物は中心点を保存し、時計回りを正とする。高さや3Dモデルの項目は3D導入時に追加する。
+- 家具登録時に基本清掃対象を1件生成する設計とする。枕カバーやシーツは独立した履歴を持つ。ベッド下やタンス裏は家具本体の清掃内容に含める。
+- 部屋・家具は論理削除、清掃対象と家具マスターは無効化する。無効な家具マスターも既存家具から参照できる。構造物と作業履歴の物理削除は所有者に許可する。環境・評価履歴は保持し、理由は評価に従う。
+- アカウント削除時はプロフィールから所有データへCASCADEする。通知設定の削除時は、その設定に従属する送信予定・履歴も削除する。地域・家具マスター、同室の家具・清掃対象、通知対象への参照はNO ACTIONで保護し、参照単体の削除による履歴消失を防ぐ。通知対象の所有関係はDBトリガーで検証し、部屋・家具・清掃対象のIDと親は固定する。
+
+## RLSとインデックス
+
+- 全18テーブルのRLSを有効にする。匿名ロールにアクセスを付与しない。認証済みユーザーは本人のデータと共有マスター・屋外測定を読める。間接所有の行は部屋などの親から所有者を確認する。
+- 所有者の通常操作は地域設定、部屋、家具、構造物、清掃対象、履歴、室内の手入力測定、通知設定、トークンに限定する。プロフィール、マスター、屋外測定、評価・要因、送信予定・履歴はサーバーが管理する。DB権限とRLSで書き込みを制限する。
+- 地域・マスター参照、親子の外部キー、プロフィールによる検索にインデックスを置く。測定・作業・評価・通知履歴の複合インデックスは対象と日時、通知キューの複合インデックスは状態と予定日時を先頭順に使う。基本清掃対象は部分UNIQUEで重複を防ぐ。
+
+## 未確定事項
+
+- 家具登録と基本清掃対象の同時生成をDBトリガー、アプリ、RPCのどこで行うか。論理削除後の清掃対象の無効化と保留通知のキャンセル方法。
+- 部屋種別・床材・家具種別・材質・構造物種別の選択肢。現時点では例示にとどめ、固定のCHECK制約を置かない。
+- `maintenance_logs.cleaning_method`、`cleaning_targets.default_cleaning_method`、`risk_assessments.input_snapshot`、`room_structures.wall_index`、`room_structures.wall_offset` の必要性。リスクの算出仕様は [リスク評価](risk-assessment.md) を参照する。

@@ -23,7 +23,7 @@ src/
     ├── rooms/               # 部屋・家具・窓やドア・テンプレート
     ├── cleaning/            # 清掃対象・掃除や洗濯の記録・履歴
     ├── analytics/           # 清掃履歴・環境推移を組み合わせる分析画面
-    ├── environment/         # 室内入力・住所・屋外データ
+    ├── environment/         # 室内入力・市区町村・屋外データ
     ├── risk-assessment/     # 評価ルール・評価理由・清掃優先順位
     ├── notifications/       # 清掃リマインド・端末登録
     └── settings/            # アカウント・各種設定画面
