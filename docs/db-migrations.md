@@ -53,3 +53,17 @@ supabase db push
 ```
 
 適用後は新規Authユーザーのプロフィール生成、認証済みユーザー間のデータ分離、共有データの参照権限を確認する。
+
+## 外周の頂点数上限の適用
+
+`20261126090000_limit_shape_vertices.sql` は部屋とテンプレートの外周を4〜50頂点に制限する。適用時に両テーブルのCHECK制約を再作成し、既存行も検証する。違反があればマイグレーションは失敗する。適用前に対象DBで以下を確認し、該当する行があれば形状と配置を確認したうえで外周を修正してから再実行する。
+
+```sql
+select 'rooms' as source_table, id, jsonb_array_length(shape_vertices) as vertex_count
+from public.rooms
+where jsonb_array_length(shape_vertices) > 50
+union all
+select 'room_templates', id, jsonb_array_length(shape_vertices)
+from public.room_templates
+where jsonb_array_length(shape_vertices) > 50;
+```

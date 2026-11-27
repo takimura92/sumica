@@ -1,3 +1,7 @@
+-- Recreate the checks so PostgreSQL validates existing rows with the new limit.
+alter table public.rooms drop constraint rooms_shape_vertices_check;
+alter table public.room_templates drop constraint room_templates_shape_vertices_check;
+
 create or replace function sumica_private.valid_shape(vertices jsonb)
 returns boolean
 language plpgsql
@@ -59,3 +63,11 @@ begin
   return twice_area > 0;
 end;
 $$;
+
+alter table public.rooms
+  add constraint rooms_shape_vertices_check
+  check (sumica_private.valid_shape(shape_vertices));
+
+alter table public.room_templates
+  add constraint room_templates_shape_vertices_check
+  check (sumica_private.valid_shape(shape_vertices));
