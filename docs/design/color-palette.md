@@ -55,7 +55,9 @@ React Nativeコンポーネントでは、Uniwind経由で提供されるTailwin
     onPress={handleSave}
     className={isDisabled ? 'bg-button-disabled' : 'bg-button-primary active:bg-button-primary-pressed'}
   >
-    <Text className={isDisabled ? 'text-text-disabled' : 'text-text-on-primary'}>保存する</Text>
+    <Text className={`text-2xl font-bold ${isDisabled ? 'text-text-disabled' : 'text-text-on-primary'}`}>
+      保存する
+    </Text>
   </Pressable>
 </View>
 ```
@@ -75,4 +77,5 @@ const chartColor = useCSSVariable('--color-primary');
 
 ## アクセシビリティ
 
-`buttonPrimary` と `textOnPrimary` のコントラスト比は約 **3.40:1** で、通常サイズの文字に対する WCAG 2.2 AA の基準 **4.5:1** を下回る。確定した色を登録し、実機での視認性と通常サイズのボタンラベルの改善を今後確認する。[WCAG 2.2 コントラストの解説](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html)
+- 主要ボタンの白文字とのコントラスト比は通常時が約 **3.40:1**、押下時が約 **4.53:1**。通常時の配色を使うラベルは、WCAG 2.2 AAの大きな文字の基準 **3:1** を適用できるよう、実装例のように `text-2xl font-bold` を使う。変更時は実際の表示サイズと太さを確認する。通常サイズの文字の基準は **4.5:1**。[WCAG 2.2 コントラストの解説](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html)
+- 画面背景 `background` に直接置く通常サイズの案内文は `textPrimary` を使う。この組み合わせは約 **13.07:1**。補足色 `textSecondary` は、カードの `surface` など文字とのコントラストを確保できる背景で使う。
