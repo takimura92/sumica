@@ -9,7 +9,7 @@ export function ScreenLayout({ title, children }: ScreenLayoutProps) {
 
   return (
     <View
-      className="flex-1 bg-white"
+      className="flex-1 bg-background"
       style={{
         paddingTop: insets.top,
         paddingRight: insets.right,
@@ -19,7 +19,7 @@ export function ScreenLayout({ title, children }: ScreenLayoutProps) {
     >
       <ScrollView className="flex-1" contentContainerClassName="grow justify-center p-6">
         <View className="mx-auto w-full max-w-sm gap-5">
-          <Text accessibilityRole="header" className="text-center text-3xl font-semibold text-slate-900">
+          <Text accessibilityRole="header" className="text-center text-3xl font-semibold text-text-primary">
             {title}
           </Text>
           {children}

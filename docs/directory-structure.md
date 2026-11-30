@@ -31,7 +31,7 @@ supabase/
 └── migrations/              # DBスキーマの変更履歴
 assets/                      # 画像・アイコンなどの静的ファイル
 docs/                        # 製品仕様・設計・開発手順
-global.css                   # Tailwind CSSとUniwindの共通エントリー
+global.css                   # Tailwind CSSとUniwindの共通エントリー、カラートークン
 metro.config.js              # MetroとUniwindの設定
 ```
 
@@ -63,6 +63,8 @@ metro.config.js              # MetroとUniwindの設定
 画面とコンポーネントのスタイルは Tailwind CSS v4 を Uniwind 経由で使い、React Nativeコンポーネントの `className` に指定する。条件分岐では完全なクラス名を記述し、家具の座標・回転など実行時に計算する値は `style` で渡す。掃除が必要な対象だけを赤で強調し、それ以外は元の色を保つ。
 
 [Uniwind公式のセットアップガイド](https://docs.uniwind.dev/quickstart)
+
+UIの配色は [カラーパレット](design/color-palette.md) に従う。
 
 ## アイコン
 
