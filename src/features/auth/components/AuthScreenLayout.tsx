@@ -12,7 +12,7 @@ type AuthScreenLayoutProps = {
 export function AuthScreenLayout({ title, alternateHref, alternateLabel }: AuthScreenLayoutProps) {
   return (
     <ScreenLayout title={title}>
-      <Text className="text-center text-base text-slate-600">認証機能は準備中です。</Text>
+      <Text className="text-center text-base text-text-primary">認証機能は準備中です。</Text>
       <ScreenLink href={alternateHref} label={alternateLabel} replace />
       <ScreenLink href="/" label="ホームへ戻る" dismissTo />
     </ScreenLayout>
