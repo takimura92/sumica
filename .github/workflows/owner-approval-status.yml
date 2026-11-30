@@ -124,7 +124,12 @@ jobs:
           const prs = await listForSha();
           const results = await Promise.all(prs.map(approvalFor));
           const signature = items => items.map(pr => `${pr.number}:${pr.draft}`).sort().join(',');
-          const changed = signature(prs) !== signature(await listForSha());
+          const currentPrs = await listForSha();
+          let changed = signature(prs) !== signature(currentPrs);
+          if (!changed && prs.length > 0 && results.every(result => result.state === 'success')) {
+            const confirmed = await Promise.all(currentPrs.map(approvalFor));
+            changed = confirmed.some(result => result.state !== 'success');
+          }
           const pending = results.findIndex(result => result.state === 'pending');
           const status = changed || prs.length === 0
             ? { state: 'pending', description: 'Waiting for a matching PR and its approval.' }
