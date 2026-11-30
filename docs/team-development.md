@@ -30,7 +30,7 @@
 - タイトルはコミット件名と同じ形式にする。GitHubのPR作成画面では、[PRテンプレート](../.github/pull_request_template.md) が既定ブランチに入った後に本文へ自動挿入される。見出しを残し、必須欄で該当しない項目には「なし」と記載する。
 - 未完成の共有はDraft PRにし、レビュー可能になったらReadyへ変更する。
 - UI変更には画像または動画を添える。DB変更にはマイグレーション、RLS確認結果、設計書の更新を含める。[DBマイグレーション手順](db-migrations.md)
-- `develop` 宛てのPRは、Ready状態で最新コミットのCodeRabbitレビューが完了し、CIが成功したらマージできる。PR作成者が `takimura92` 以外の場合は、`takimura92` が指摘を確認し、最新コミットを **Approve** する。追加push後は新しいレビューと、メンバーのPRなら所有者の再承認を待つ。指摘を残すかどうかは所有者が判断する。
+- `develop` 宛てのPRは、Ready状態で最新コミットのCodeRabbitレビューが完了し、CIが成功したらマージできる。PR作成者が `takimura92` 以外の場合は、`takimura92` が指摘を確認し、最新コミットを **Approve** する。追加push後は新しいレビューと、メンバーのPRなら所有者の再承認を待つ。承認結果は `sumica/owner-approval` で確認する。指摘を残すかどうかは所有者が判断する。
 - MVPが完成したら `develop` から `main` へのリリースPRを作る。`main` の承認ルールはリリース時に決める。
 - 自動レビューが開始しない場合や全差分を再確認したい場合は、PRに `@coderabbitai full review` とコメントする。
 
@@ -44,7 +44,7 @@
 
    | チェック | 提供元 |
    | --- | --- |
-   | `Required PR approvals` | GitHub Actions |
+   | `sumica/owner-approval` | GitHub Actions |
    | `Lint and typecheck` | GitHub Actions |
    | `Branch, title, and commits` | GitHub Actions |
    | `CodeRabbit` | CodeRabbit |
@@ -55,12 +55,16 @@
 
 ### マージ条件の確認
 
+既存リポジトリで `Required PR approvals` から切り替える場合は、まず [新ワークフロー](../.github/workflows/owner-approval-status.yml) を既定ブランチへマージする。次にテストPRで、承認前に `sumica/owner-approval` が待機、承認後に成功へ変わることを確認する。必要に応じて Actions の **Owner approval status** から PR 番号を指定して再判定できる。最後に `develop` の Ruleset で、必須チェック名を `Required PR approvals` から `sumica/owner-approval` に置き換え、提供元は GitHub Actions を選ぶ。他の必須チェックは引き続き指定する。
+
+既存の `PR approvals` ワークフローの実行完了が、新しいステータスの更新を起動する。新ワークフローは GitHub API で最新の承認を調べ、コミットごとに同じステータス名を更新する。切り替え後のマージ判定は `sumica/owner-approval` で確認する。
+
 - 所有者のReady PRで、指摘が残っていても最新コミットのCodeRabbitチェックが `Finished`（`Review completed`）になり、CIと承認チェックが成功すればマージ可能になることを確認する。
 - メンバーのReady PRで、CodeRabbitとCIの完了後も所有者の承認が付くまでマージできないことを確認する。他のメンバーのApproveでは通過せず、所有者が最新コミットをApproveすると通過する。
 - 追加pushで古い承認が使えなくなること、所有者の承認を取り消すと再実行されたチェックが失敗すること、Draft PRがマージできないことを確認する。承認の取り消しや変更要求からチェック結果が更新されるまでは時間差があるため、その間はマージを待つ。
 - CodeRabbitチェックは、レビュー中、エラー、キャンセル、未報告の場合にマージを止める。GitHub上ではスキップや利用上限も必須チェックを通過するため、最新コミットの結果を開いて `Review completed` を確認する。レビューが実行されていなければマージせず、`@coderabbitai full review` で再依頼する。チェックの成功だけで全ファイルのレビュー完了を保証することはできない。[CodeRabbitチェックの仕様](https://docs.coderabbit.ai/pr-reviews/status-check)
 
-新しい必須チェックが実行されずマージが止まった場合は、管理者が `Required PR approvals` の必須指定だけを一時的に解除する。復旧中は既存のCIとコードオーナー承認を適用し、PR上で必要な承認を確認する。原因を解消してテストPRで再確認した後、必須指定に戻す。
+切り替え後に新しい必須チェックが報告されない場合は、Actionsの **Owner approval status** のログと対象PRの最新コミットを確認する。切り替え前に旧チェックが複数失敗してマージが止まった場合は、承認後に失敗した実行を再実行する。
 
 ## レビュー観点
 
