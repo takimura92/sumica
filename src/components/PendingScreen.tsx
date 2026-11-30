@@ -14,7 +14,7 @@ type PendingScreenProps = PropsWithChildren<{
 export function PendingScreen({ title, backTo, backLabel, children }: PendingScreenProps) {
   return (
     <ScreenLayout title={title}>
-      <Text className="text-center text-base text-slate-600">この機能は準備中です。</Text>
+      <Text className="text-center text-base text-text-primary">この機能は準備中です。</Text>
       {children}
       {backTo && backLabel && <ScreenLink href={backTo} label={backLabel} dismissTo />}
     </ScreenLayout>

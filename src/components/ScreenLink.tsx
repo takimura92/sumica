@@ -8,9 +8,9 @@ export function ScreenLink({ href, label, replace, dismissTo }: ScreenLinkProps)
     <Link href={href} replace={replace} dismissTo={dismissTo} asChild>
       <Pressable
         accessibilityRole="link"
-        className="min-h-12 items-center justify-center rounded-xl border border-slate-300 px-4 py-3"
+        className="min-h-12 items-center justify-center rounded-xl border border-border px-4 py-3"
       >
-        <Text className="text-center font-medium text-slate-900">{label}</Text>
+        <Text className="text-center font-medium text-primary-dark">{label}</Text>
       </Pressable>
     </Link>
   );

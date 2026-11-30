@@ -23,7 +23,7 @@ src/
     ├── rooms/               # 部屋・家具・窓やドア・テンプレート
     ├── cleaning/            # 清掃対象・掃除や洗濯の記録・履歴
     ├── analytics/           # 清掃履歴・環境推移を組み合わせる分析画面
-    ├── environment/         # 室内入力・住所・屋外データ
+    ├── environment/         # 室内入力・市区町村・屋外データ
     ├── risk-assessment/     # 評価ルール・評価理由・清掃優先順位
     ├── notifications/       # 清掃リマインド・端末登録
     └── settings/            # アカウント・各種設定画面
@@ -31,7 +31,7 @@ supabase/
 └── migrations/              # DBスキーマの変更履歴
 assets/                      # 画像・アイコンなどの静的ファイル
 docs/                        # 製品仕様・設計・開発手順
-global.css                   # Tailwind CSSとUniwindの共通エントリー
+global.css                   # Tailwind CSSとUniwindの共通エントリー、カラートークン
 metro.config.js              # MetroとUniwindの設定
 ```
 
@@ -69,6 +69,8 @@ metro.config.js              # MetroとUniwindの設定
 画面とコンポーネントのスタイルは Tailwind CSS v4 を Uniwind 経由で使い、React Nativeコンポーネントの `className` に指定する。条件分岐では完全なクラス名を記述し、家具の座標・回転など実行時に計算する値は `style` で渡す。掃除が必要な対象だけを赤で強調し、それ以外は元の色を保つ。
 
 [Uniwind公式のセットアップガイド](https://docs.uniwind.dev/quickstart)
+
+UIの配色は [カラーパレット](design/color-palette.md) に従う。
 
 ## アイコン
 

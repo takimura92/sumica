@@ -15,7 +15,7 @@ export function AuthScreenLayout({ title, alternateHref, alternateLabel }: AuthS
 
   return (
     <ScreenLayout title={title}>
-      <Text className="text-center text-base text-slate-600">認証機能は準備中です。</Text>
+      <Text className="text-center text-base text-text-primary">認証機能は準備中です。</Text>
       {isLoading && (
         <Text accessibilityLiveRegion="polite" className="text-center text-base">
           保存済みのログイン状態を確認中です。
