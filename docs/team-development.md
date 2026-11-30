@@ -37,7 +37,7 @@
 ## CodeRabbitの導入
 
 1. リポジトリ所有者がCodeRabbitにGitHubでログインし、`Only select repositories` で `takimura92/sumica` を選んでGitHub Appをインストールする。[GitHub連携手順](https://docs.coderabbit.ai/platforms/github-com)
-2. [CodeRabbit設定](../.coderabbit.yaml) と [承認チェック](../.github/workflows/pr-approvals.yml) を `develop` に反映する。個人所有のリポジトリでは既定でリポジトリ所有者を承認者にする。Organization所有の場合や別の担当者を指定する場合は、**Settings → Secrets and variables → Actions → Variables** に `PR_APPROVAL_OWNER` を作成してGitHubユーザー名を入力し、必要に応じて [CODEOWNERS](../.github/CODEOWNERS) の担当者も更新する。
+2. テストPRを作る前に、[CodeRabbit設定](../.coderabbit.yaml)、[承認イベントを受け取るワークフロー](../.github/workflows/pr-approvals.yml)、[承認ステータスを更新するワークフロー](../.github/workflows/owner-approval-status.yml) を既定ブランチの `develop` に反映する。個人所有のリポジトリでは既定でリポジトリ所有者を承認者にする。Organization所有の場合や別の担当者を指定する場合は、**Settings → Secrets and variables → Actions → Variables** に `PR_APPROVAL_OWNER` を作成してGitHubユーザー名を入力し、必要に応じて [CODEOWNERS](../.github/CODEOWNERS) の担当者も更新する。
 3. 所有者とメンバーがテストPRを作り、下記の手順でチェックの結果を確認する。CodeRabbitの過去の **Request changes** がマージを止めている場合は、所有者が該当レビューを **Dismiss review** で取り消す。[自動承認を無効にした場合の挙動](https://docs.coderabbit.ai/pr-reviews/automatic-approvals#turn-off-automatic-approvals)
 4. **Settings → Rules → Rulesets → New ruleset → New branch ruleset** で、対象を `develop`、状態を **Active** にする。**Require a pull request before merging** を有効にし、**Required approvals** は **0** にする。最新pushに対するGitHub標準の承認要件と **Require conversation resolution before merging** はオフにする。このルールセットにはバイパスを追加しない。
 5. 同じルールセットで **Require status checks to pass before merging** を有効にし、次のチェックを追加する。チェックが一覧に出るよう、先にテストPRで実行する。[GitHubのルールセット設定](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/creating-rulesets-for-a-repository)
@@ -58,6 +58,8 @@
 既存リポジトリで `Required PR approvals` から切り替える場合は、まず [新ワークフロー](../.github/workflows/owner-approval-status.yml) を既定ブランチへマージする。次にテストPRで、承認前に `sumica/owner-approval` が待機、承認後に成功へ変わることを確認する。必要に応じて Actions の **Owner approval status** から PR 番号を指定して再判定できる。最後に `develop` の Ruleset で、必須チェック名を `Required PR approvals` から `sumica/owner-approval` に置き換え、提供元は GitHub Actions を選ぶ。他の必須チェックは引き続き指定する。
 
 既存の `PR approvals` ワークフローの実行完了が、新しいステータスの更新を起動する。新ワークフローは GitHub API で最新の承認を調べ、コミットごとに同じステータス名を更新する。切り替え後のマージ判定は `sumica/owner-approval` で確認する。
+
+自動実行と手動実行は、対象のコミットSHAごとに判定と投稿を直列化する。同じSHAを使う未クローズの `develop` 宛てPRが複数ある場合は、各PRが個別に承認条件を満たすまで、共通のステータスを承認待ちにする。PRを閉じたときにも再判定する。GitHub Actionsによる再判定はイベント後に行われるため、表示が更新されるまで時間差がある。
 
 - 所有者のReady PRで、指摘が残っていても最新コミットのCodeRabbitチェックが `Finished`（`Review completed`）になり、CIと承認チェックが成功すればマージ可能になることを確認する。
 - メンバーのReady PRで、CodeRabbitとCIの完了後も所有者の承認が付くまでマージできないことを確認する。他のメンバーのApproveでは通過せず、所有者が最新コミットをApproveすると通過する。

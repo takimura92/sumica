@@ -3,7 +3,7 @@ name: PR approvals
 on:
   pull_request:
     branches: [develop]
-    types: [opened, reopened, synchronize, edited, ready_for_review, converted_to_draft]
+    types: [opened, reopened, synchronize, edited, ready_for_review, converted_to_draft, closed]
   pull_request_review:
     types: [submitted, dismissed]
 
@@ -17,7 +17,7 @@ concurrency:
 jobs:
   approvals:
     name: Required PR approvals
-    if: github.event.pull_request.base.ref == 'develop'
+    if: github.event.pull_request.base.ref == 'develop' && github.event.action != 'closed'
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}

@@ -13,26 +13,62 @@ on:
 
 permissions:
   pull-requests: read
-  statuses: write
 
 jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.head.outputs.sha }}
+    steps:
+      - id: head
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node --input-type=module <<'JS'
+          import { appendFileSync, readFileSync } from 'node:fs';
+          const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
+          let sha;
+          if (event.workflow_run) {
+            if (!['pull_request', 'pull_request_review'].includes(event.workflow_run.event)) process.exit(0);
+            sha = event.workflow_run.head_sha;
+          } else {
+            const number = Number(event.inputs?.pr_number);
+            if (!Number.isSafeInteger(number) || number < 1) throw new Error('Invalid PR number.');
+            const url = `${process.env.GITHUB_API_URL}/repos/${process.env.GITHUB_REPOSITORY}/pulls/${number}`;
+            const response = await fetch(url, {
+              headers: { Authorization: `Bearer ${process.env.GH_TOKEN}` },
+              signal: AbortSignal.timeout(15000),
+            });
+            if (!response.ok) throw new Error(`GitHub API returned ${response.status} for PR #${number}`);
+            const pr = await response.json();
+            if (pr.state !== 'open' || pr.base.ref !== 'develop') process.exit(0);
+            sha = pr.head.sha;
+          }
+          if (!/^[a-f0-9]{40}$/.test(sha)) throw new Error('Invalid head SHA.');
+          appendFileSync(process.env.GITHUB_OUTPUT, `sha=${sha}\n`);
+          JS
+
   publish:
     name: Publish owner approval status
+    needs: resolve
+    if: needs.resolve.outputs.sha != ''
     runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+      statuses: write
     concurrency:
-      group: owner-approval-status-${{ github.event.workflow_run.head_sha || format('manual-{0}', inputs.pr_number) }}
+      group: owner-approval-status-${{ needs.resolve.outputs.sha }}
       cancel-in-progress: false
     env:
       GH_TOKEN: ${{ github.token }}
+      HEAD_SHA: ${{ needs.resolve.outputs.sha }}
       PR_APPROVAL_OWNER: ${{ vars.PR_APPROVAL_OWNER }}
     steps:
       - name: Resolve the current PR and publish its approval status
         shell: bash
         run: |
           node --input-type=module <<'JS'
-          import { readFileSync } from 'node:fs';
-
-          const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
+          const sha = process.env.HEAD_SHA;
           const api = `${process.env.GITHUB_API_URL}/repos/${process.env.GITHUB_REPOSITORY}`;
           const headers = {
             Authorization: `Bearer ${process.env.GH_TOKEN}`,
@@ -50,19 +86,13 @@ jobs:
             return response;
           }
 
-          const run = event.workflow_run;
-          let numbers;
-          if (run) {
-            if (!['pull_request', 'pull_request_review'].includes(run.event) || !run.head_repository) {
-              process.exit(0);
+          async function listForSha() {
+            const prs = [];
+            for (let page = 1; ; page += 1) {
+              const response = await request(`pulls?state=open&base=develop&per_page=100&page=${page}`);
+              prs.push(...(await response.json()).filter(pr => pr.head.sha === sha));
+              if (!/;\s*rel="next"/.test(response.headers.get('link') ?? '')) return prs;
             }
-            const head = encodeURIComponent(`${run.head_repository.owner.login}:${run.head_branch}`);
-            const prs = await (await request(`pulls?state=open&base=develop&head=${head}&per_page=100`)).json();
-            numbers = prs.filter(pr => pr.head.sha === run.head_sha).map(pr => pr.number);
-          } else {
-            const number = Number(event.inputs?.pr_number);
-            if (!Number.isSafeInteger(number) || number < 1) throw new Error('Invalid PR number.');
-            numbers = [number];
           }
 
           async function approvalFor(pr) {
@@ -91,24 +121,20 @@ jobs:
               : { state: 'pending', description: `Current commit needs approval from ${owner}.` };
           }
 
-          for (const number of numbers) {
-            const pr = await (await request(`pulls/${number}`)).json();
-            if (pr.state !== 'open' || pr.base.ref !== 'develop' ||
-                (run && pr.head.sha !== run.head_sha)) continue;
+          const prs = await listForSha();
+          const results = await Promise.all(prs.map(approvalFor));
+          const signature = items => items.map(pr => `${pr.number}:${pr.draft}`).sort().join(',');
+          const changed = signature(prs) !== signature(await listForSha());
+          const pending = results.findIndex(result => result.state === 'pending');
+          const status = changed || prs.length === 0
+            ? { state: 'pending', description: 'Waiting for a matching PR and its approval.' }
+            : pending >= 0
+              ? { ...results[pending], target_url: prs[pending].html_url }
+              : { state: 'success', description: 'All matching PRs meet the approval rules.' };
 
-            const status = await approvalFor(pr);
-            const current = await (await request(`pulls/${number}`)).json();
-            if (current.state !== 'open' || current.base.ref !== 'develop' ||
-                current.head.sha !== pr.head.sha || current.draft !== pr.draft) continue;
-
-            await request(`statuses/${pr.head.sha}`, {
-              method: 'POST',
-              body: JSON.stringify({
-                ...status,
-                context: 'sumica/owner-approval',
-                target_url: pr.html_url,
-              }),
-            });
-            console.log(`PR #${number}: ${status.description}`);
-          }
+          await request(`statuses/${sha}`, {
+            method: 'POST',
+            body: JSON.stringify({ ...status, context: 'sumica/owner-approval' }),
+          });
+          console.log(status.description);
           JS
