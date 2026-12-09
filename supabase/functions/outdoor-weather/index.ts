@@ -38,12 +38,15 @@ Deno.serve(async (request) => {
   const globalLimit = positiveInt('WEATHER_GLOBAL_DAILY_LIMIT');
   const monthlyLimit = positiveInt('WEATHER_GLOBAL_MONTHLY_LIMIT');
   const userLimit = positiveInt('WEATHER_USER_HOURLY_LIMIT');
-  if (!supabaseUrl || !anonKey || !serviceKey || !weatherKey || !ttl || !globalLimit || !monthlyLimit || !userLimit) {
+  if (!supabaseUrl || !anonKey) {
     return json({ error: 'configuration_missing' }, 503);
   }
   const userClient = createClient(supabaseUrl, anonKey, { auth: { persistSession: false } });
   const { data: { user }, error: authError } = await userClient.auth.getUser(auth.slice(7));
   if (authError || !user || user.is_anonymous) return json({ error: 'unauthorized' }, 401);
+  if (!serviceKey || !weatherKey || !ttl || !globalLimit || !monthlyLimit || !userLimit) {
+    return json({ error: 'configuration_missing' }, 503);
+  }
   let payload: unknown;
   try { payload = await request.json(); } catch { return json({ error: 'invalid_request' }, 400); }
   const regionId = (payload as { region_id?: unknown })?.region_id;

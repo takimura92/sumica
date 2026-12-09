@@ -418,6 +418,10 @@ erDiagram
 | `measured_at` | `timestamptz` | ― | 不可 | 測定日時 |
 | `created_at` | `timestamptz` | DEFAULT `now()` | 不可 | 作成日時 |
 
+### `outdoor_weather_cache` / `outdoor_weather_usage`
+
+[天気取得用マイグレーション](../supabase/migrations/20261209090000_outdoor_weather_quota.sql)で追加するサーバー専用テーブル。`outdoor_weather_cache` は `region_id` ごとの最新の気温・湿度、取得時刻、同時取得を防ぐリースを持つ。`outdoor_weather_usage` は UTC の日・月・時間窓ごとに外部API呼び出し予約数を記録する。両テーブルは RLS を有効化し、クライアントにはアクセス権を付与しない。Edge Function が認証後にサービスロールで操作し、成功した測定値を `environment_readings` に追加する。
+
 ### `risk_assessments`
 
 リスク評価結果。 清掃対象単位は `(cleaning_target_id, room_id)` で同室の対象を参照する。`full` は総合・全項目のスコアが必須、`partial` は総合スコア必須かつ少なくとも1項目がNULL、`unavailable` は総合スコアNULLかつ `unknown`。結果は時系列で追加する。

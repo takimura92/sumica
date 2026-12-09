@@ -1,4 +1,3 @@
--- REVIEW PROPOSAL ONLY. Move to migrations after team approval; never apply directly to production.
 -- environment_readings remains the immutable measurement history. fetched_at belongs to this cache.
 create table public.outdoor_weather_cache (
   region_id uuid primary key references public.regions(id),
