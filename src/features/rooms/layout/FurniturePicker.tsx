@@ -1,23 +1,25 @@
 import { Image, Pressable, View } from 'react-native';
-import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
+import { GestureDetector, usePanGesture, type NativeGesture } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { furnitureCatalog, type CatalogId } from './furniture-catalog';
 
 type PickerProps = {
+  scrollGesture: NativeGesture | undefined;
   onAdd: (id: CatalogId) => void;
   onDrop: (id: CatalogId, windowX: number, windowY: number) => void;
 };
 
 const catalogIds = Object.keys(furnitureCatalog) as CatalogId[];
 
-function FurnitureThumbnail({ id, onAdd, onDrop }: PickerProps & { id: CatalogId }) {
+function FurnitureThumbnail({ id, onAdd, onDrop, scrollGesture }: PickerProps & { id: CatalogId }) {
   const { image, name } = furnitureCatalog[id];
   const offset = useSharedValue({ x: 0, y: 0 });
   const dragging = useSharedValue(false);
   const didDrag = useSharedValue(false);
   const pan = usePanGesture({
+    block: scrollGesture,
     minDistance: 5,
     maxPointers: 1,
     onActivate: () => {
@@ -41,7 +43,7 @@ function FurnitureThumbnail({ id, onAdd, onDrop }: PickerProps & { id: CatalogId
 
   return (
     <Animated.View style={tileStyle}>
-      <GestureDetector gesture={pan}>
+      <GestureDetector gesture={pan} touchAction="none">
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`${name}を部屋の中央に追加`}
@@ -67,11 +69,11 @@ function FurnitureThumbnail({ id, onAdd, onDrop }: PickerProps & { id: CatalogId
   );
 }
 
-export function FurniturePicker({ onAdd, onDrop }: PickerProps) {
+export function FurniturePicker({ onAdd, onDrop, scrollGesture }: PickerProps) {
   return (
     <View className="z-10 flex-row flex-wrap gap-2">
       {catalogIds.map(id => (
-        <FurnitureThumbnail key={id} id={id} onAdd={onAdd} onDrop={onDrop} />
+        <FurnitureThumbnail key={id} id={id} onAdd={onAdd} onDrop={onDrop} scrollGesture={scrollGesture} />
       ))}
     </View>
   );

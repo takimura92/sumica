@@ -1,7 +1,7 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useRef, useState, type ComponentRef } from 'react';
-import { Image, Pressable, Text, View } from 'react-native';
-import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { Image, Platform, Pressable, Text, View } from 'react-native';
+import { GestureHandlerRootView, useNativeGesture } from 'react-native-gesture-handler';
 
 import { ScreenLayout } from '../../../components/ScreenLayout';
 import { ScreenLink } from '../../../components/ScreenLink';
@@ -39,12 +39,23 @@ function EditorButton({ label, onPress, disabled = false, danger = false }: {
 }
 
 export function FurnitureLayoutScreen() {
+  return (
+    <GestureHandlerRootView>
+      <FurnitureLayoutEditor />
+    </GestureHandlerRootView>
+  );
+}
+
+function FurnitureLayoutEditor() {
   const { roomId } = useLocalSearchParams<{ roomId: string }>();
-  const [furniture, setFurniture] = useState(() => [
+  const [layout, setLayout] = useState(() => ({ appliedMove: 0, furniture: [
     placeFurniture('bed-0', 'bed', 78, 125),
     placeFurniture('desk-0', 'desk', 308, 68),
     placeFurniture('sofa-0', 'sofa', 254, 312),
-  ]);
+  ] }));
+  const { furniture, appliedMove } = layout;
+  const nativeScrollGesture = useNativeGesture({});
+  const scrollGesture = Platform.OS === 'web' ? undefined : nativeScrollGesture;
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [showFurniturePicker, setShowFurniturePicker] = useState(false);
   const roomView = useRef<ComponentRef<typeof View>>(null);
@@ -52,9 +63,16 @@ export function FurnitureLayoutScreen() {
   const selected = furniture.find(item => item.id === selectedId);
   const scale = selected ? selected.width / furnitureCatalog[selected.catalog_id].width : 1;
 
-  const moveFurniture = useCallback((id: string, x: number, y: number) => {
-    setFurniture(items => items.map(item => item.id === id ? { ...item, x, y } : item));
+  const moveFurniture = useCallback((id: string, x: number, y: number, sequence: number) => {
+    setLayout(current => ({
+      appliedMove: sequence,
+      furniture: current.furniture.map(item => item.id === id ? { ...item, x, y } : item),
+    }));
   }, []);
+
+  function setFurniture(update: (items: FurniturePlacement[]) => FurniturePlacement[]) {
+    setLayout(current => ({ ...current, furniture: update(current.furniture) }));
+  }
 
   function changeSelected(update: (item: FurniturePlacement) => FurniturePlacement) {
     setFurniture(items => items.map(item => item.id === selectedId ? keepInsideRoom(update(item), bounds) : item));
@@ -89,80 +107,80 @@ export function FurnitureLayoutScreen() {
   }
 
   return (
-    <GestureHandlerRootView>
-      <ScreenLayout title="家具配置・編集" align="top">
-        <View ref={roomView} collapsable={false} className="aspect-square w-full">
-          <LayoutPreview
-            vertices={sampleRoom.shape_vertices}
-            furniture={furniture}
-            selectedId={selectedId}
-            onSelect={setSelectedId}
-            onMove={moveFurniture}
-          />
-        </View>
-        <View className="z-10 items-start gap-2">
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ expanded: showFurniturePicker }}
-            onPress={() => setShowFurniturePicker(open => !open)}
-            className="min-h-12 flex-row items-center gap-2 rounded-xl border border-border bg-surface px-4 py-2 active:bg-primary-light"
-          >
-            <Text accessible={false} className="text-lg font-semibold text-primary-dark">
-              {showFurniturePicker ? '−' : '+'}
-            </Text>
-            <Text className="font-semibold text-primary-dark">
-              {showFurniturePicker ? '家具一覧を閉じる' : '家具を追加'}
-            </Text>
-          </Pressable>
-          {showFurniturePicker && <FurniturePicker onAdd={addFurniture} onDrop={dropFurniture} />}
-        </View>
-        <View className="gap-4 rounded-2xl border border-border bg-surface p-4">
-          <View className="flex-row flex-wrap items-center justify-between gap-2">
-            <Text accessibilityRole="header" className="text-base font-semibold text-text-primary">
-              {selected ? `${selected.name}を編集` : '家具を選択'}
-            </Text>
-            {selected && (
-              <Text className="rounded-full bg-background px-3 py-1 text-sm font-medium text-text-primary">
-                {Math.round(scale * 100)}% ・ {selected.rotation}°
-              </Text>
-            )}
-          </View>
-          <View className="flex-row flex-wrap gap-2">
-            {furniture.map((item, index) => (
-              <Pressable
-                key={item.id}
-                accessibilityRole="button"
-                accessibilityLabel={`${item.name}、一覧の${index + 1}番目`}
-                accessibilityState={{ selected: item.id === selectedId }}
-                className={item.id === selectedId
-                  ? 'size-16 items-center justify-center rounded-xl border-2 border-primary-dark bg-primary-light p-2'
-                  : 'size-16 items-center justify-center rounded-xl border border-border bg-background p-2'}
-                onPress={() => setSelectedId(item.id)}
-              >
-                <Image source={furnitureCatalog[item.catalog_id].image} resizeMode="contain" className="size-full" />
-              </Pressable>
-            ))}
-          </View>
+    <ScreenLayout title="家具配置・編集" align="top" scrollGesture={scrollGesture}>
+      <View ref={roomView} collapsable={false} className="aspect-square w-full">
+        <LayoutPreview
+          vertices={sampleRoom.shape_vertices}
+          furniture={furniture}
+          appliedMove={appliedMove}
+          scrollGesture={scrollGesture}
+          selectedId={selectedId}
+          onSelect={setSelectedId}
+          onMove={moveFurniture}
+        />
+      </View>
+      <View className="z-10 items-start gap-2">
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded: showFurniturePicker }}
+          onPress={() => setShowFurniturePicker(open => !open)}
+          className="min-h-12 flex-row items-center gap-2 rounded-xl border border-border bg-surface px-4 py-2 active:bg-primary-light"
+        >
+          <Text accessible={false} className="text-lg font-semibold text-primary-dark">
+            {showFurniturePicker ? '−' : '+'}
+          </Text>
+          <Text className="font-semibold text-primary-dark">
+            {showFurniturePicker ? '家具一覧を閉じる' : '家具を追加'}
+          </Text>
+        </Pressable>
+        {showFurniturePicker && <FurniturePicker onAdd={addFurniture} onDrop={dropFurniture} scrollGesture={scrollGesture} />}
+      </View>
+      <View className="gap-4 rounded-2xl border border-border bg-surface p-4">
+        <View className="flex-row flex-wrap items-center justify-between gap-2">
+          <Text accessibilityRole="header" className="text-base font-semibold text-text-primary">
+            {selected ? `${selected.name}を編集` : '家具を選択'}
+          </Text>
           {selected && (
-              <View className="flex-row flex-wrap gap-2 border-t border-border pt-3">
-                <EditorButton label="90°回転" onPress={() => changeSelected(item => ({
-                  ...item, rotation: (item.rotation + 90) % 360,
-                }))} />
-                <EditorButton label="縮小" onPress={() => resizeSelected(-0.1)} disabled={scale <= minimumScale} />
-                <EditorButton label="拡大" onPress={() => resizeSelected(0.1)} disabled={scale >= maximumScale} />
-                <EditorButton label="削除" danger onPress={() => {
-                  setFurniture(items => items.filter(item => item.id !== selected.id));
-                  setSelectedId(null);
-                }} />
-              </View>
+            <Text className="rounded-full bg-background px-3 py-1 text-sm font-medium text-text-primary">
+              {Math.round(scale * 100)}% ・ {selected.rotation}°
+            </Text>
           )}
         </View>
-        <ScreenLink
-          href={{ pathname: '/rooms/[roomId]', params: { roomId } }}
-          label="部屋詳細へ戻る"
-          dismissTo
-        />
-      </ScreenLayout>
-    </GestureHandlerRootView>
+        <View className="flex-row flex-wrap gap-2">
+          {furniture.map((item, index) => (
+            <Pressable
+              key={item.id}
+              accessibilityRole="button"
+              accessibilityLabel={`${item.name}、一覧の${index + 1}番目`}
+              accessibilityState={{ selected: item.id === selectedId }}
+              className={item.id === selectedId
+                ? 'size-16 items-center justify-center rounded-xl border-2 border-primary-dark bg-primary-light p-2'
+                : 'size-16 items-center justify-center rounded-xl border border-border bg-background p-2'}
+              onPress={() => setSelectedId(item.id)}
+            >
+              <Image source={furnitureCatalog[item.catalog_id].image} resizeMode="contain" className="size-full" />
+            </Pressable>
+          ))}
+        </View>
+        {selected && (
+            <View className="flex-row flex-wrap gap-2 border-t border-border pt-3">
+              <EditorButton label="90°回転" onPress={() => changeSelected(item => ({
+                ...item, rotation: (item.rotation + 90) % 360,
+              }))} />
+              <EditorButton label="縮小" onPress={() => resizeSelected(-0.1)} disabled={scale <= minimumScale} />
+              <EditorButton label="拡大" onPress={() => resizeSelected(0.1)} disabled={scale >= maximumScale} />
+              <EditorButton label="削除" danger onPress={() => {
+                setFurniture(items => items.filter(item => item.id !== selected.id));
+                setSelectedId(null);
+              }} />
+            </View>
+        )}
+      </View>
+      <ScreenLink
+        href={{ pathname: '/rooms/[roomId]', params: { roomId } }}
+        label="部屋詳細へ戻る"
+        dismissTo
+      />
+    </ScreenLayout>
   );
 }
