@@ -1,4 +1,7 @@
-import type { OutdoorWeather, RegionCoordinates } from './types';
+import { FunctionsHttpError } from '@supabase/supabase-js';
+
+import { supabase } from '../../lib/supabase';
+import type { OutdoorWeather } from './types';
 
 export class WeatherLookupError extends Error {
   constructor(message: string) {
@@ -7,50 +10,32 @@ export class WeatherLookupError extends Error {
   }
 }
 
-export async function getOutdoorWeather(region: RegionCoordinates): Promise<OutdoorWeather> {
-  let response: Response;
+export async function getOutdoorWeather(regionId: string): Promise<OutdoorWeather> {
+  if (!supabase) throw new WeatherLookupError('Supabaseの設定を確認してください。');
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15000);
+  let result;
   try {
-    response = await fetch('/api/outdoor-weather', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ latitude: region.latitude, longitude: region.longitude }),
+    result = await supabase.functions.invoke('outdoor-weather', {
+      body: { region_id: regionId }, signal: controller.signal,
     });
-  } catch {
-    throw new WeatherLookupError('気象情報に接続できませんでした。通信環境とサーバー接続を確認してください。');
+  } finally {
+    clearTimeout(timeout);
   }
-
-  const contentType = response.headers.get('content-type') ?? '';
-  if (!contentType.toLowerCase().includes('application/json')) {
-    throw new WeatherLookupError(
-      '気象情報のAPIがJSONを返していません。Expoサーバーを再起動し、APIルートへの接続を確認してください。',
-    );
-  }
-
-  if (response.status === 503) {
-    throw new WeatherLookupError('WeatherAPIのキーがサーバーに設定されていません。');
-  }
-  if (response.status === 502) {
-    throw new WeatherLookupError('屋外の気象情報を取得できませんでした。サーバーからWeatherAPIへの接続を確認してください。');
-  }
-  if (!response.ok) {
-    throw new WeatherLookupError('屋外の気象情報を取得できませんでした。時間をおいて再試行してください。');
-  }
-  let data: unknown;
-  try {
-    data = await response.json();
-  } catch {
-    throw new WeatherLookupError('気象情報の応答を読み取れませんでした。再試行してください。');
+  const { data, error } = result;
+  if (error) {
+    if (error instanceof FunctionsHttpError) {
+      const status = error.context.status;
+      if (status === 429) throw new WeatherLookupError('気象情報の利用回数が上限に達しました。時間をおいて再試行してください。');
+      if (status === 401) throw new WeatherLookupError('ログインし直してから再試行してください。');
+    }
+    throw new WeatherLookupError('気象情報を取得できませんでした。時間をおいて再試行してください。');
   }
   if (
-    typeof data !== 'object' || data === null ||
-    !('temperatureCelsius' in data) || !('humidityPercent' in data) ||
-    typeof data.temperatureCelsius !== 'number' ||
-    typeof data.humidityPercent !== 'number' ||
-    !Number.isFinite(data.temperatureCelsius) ||
-    !Number.isFinite(data.humidityPercent) ||
-    data.humidityPercent < 0 || data.humidityPercent > 100
-  ) {
-    throw new WeatherLookupError('気象情報の応答形式が正しくありません。再試行してください。');
-  }
-  return { temperatureCelsius: data.temperatureCelsius, humidityPercent: data.humidityPercent };
+    !data || typeof data.temperatureCelsius !== 'number' || !Number.isFinite(data.temperatureCelsius) ||
+    typeof data.humidityPercent !== 'number' || !Number.isFinite(data.humidityPercent) ||
+    data.humidityPercent < 0 || data.humidityPercent > 100 ||
+    typeof data.measuredAt !== 'string' || typeof data.fetchedAt !== 'string'
+  ) throw new WeatherLookupError('気象情報の応答形式が正しくありません。');
+  return data as OutdoorWeather;
 }
