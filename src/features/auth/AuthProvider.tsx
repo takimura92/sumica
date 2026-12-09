@@ -1,5 +1,5 @@
 import type { Session } from '@supabase/supabase-js';
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { PropsWithChildren } from 'react';
 
 import { supabase } from '../../lib/supabase';
@@ -16,11 +16,32 @@ const initialAuthState: AuthState = {
   hasRestoreError: false,
 };
 
-const AuthContext = createContext<(AuthState & { retrySession: () => void }) | null>(null);
+type AuthContextValue = AuthState & {
+  retrySession: () => void;
+  isSubmitting: boolean;
+  runAuthAction: (action: () => Promise<void>) => Promise<void>;
+};
+
+const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: PropsWithChildren) {
   const [authState, setAuthState] = useState(initialAuthState);
   const [attempt, setAttempt] = useState(0);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const actionInProgress = useRef(false);
+
+  const runAuthAction = useCallback(async (action: () => Promise<void>) => {
+    if (actionInProgress.current || authState.isLoading || authState.hasRestoreError) return;
+
+    actionInProgress.current = true;
+    setIsSubmitting(true);
+    try {
+      await action();
+    } finally {
+      actionInProgress.current = false;
+      setIsSubmitting(false);
+    }
+  }, [authState.isLoading, authState.hasRestoreError]);
   const retrySession = useCallback(() => {
     setAuthState({ ...initialAuthState });
     setAttempt(previous => previous + 1);
@@ -57,7 +78,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
   }, [attempt]);
 
   return (
-    <AuthContext.Provider value={{ ...authState, retrySession }}>
+    <AuthContext.Provider value={{ ...authState, retrySession, isSubmitting, runAuthAction }}>
       {children}
     </AuthContext.Provider>
   );

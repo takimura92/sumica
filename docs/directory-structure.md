@@ -54,13 +54,13 @@ metro.config.js              # MetroとUniwindの設定
 | 清掃履歴 | `/cleaning/history`。対象から開く場合は `targetId` を渡す |
 | 環境情報入力 | `/environment/input` |
 | リスク評価詳細、掃除優先順位 | `/risk-assessment`、`/risk-assessment/priorities` |
-| アカウント設定、通知設定 | `/settings/account`、`/settings/notifications` |
+| アカウント設定、通知設定、ログアウト | `/settings/account`、`/settings/notifications`、`/settings/signout` |
 
-各機能画面には準備中の表示を置いている。ログイン・新規登録が実装されるまでは未ログインでも各画面を確認できる。認証画面の実装と認証フローの検証に合わせてルートガードを有効化する。部屋詳細と清掃対象詳細への一覧からの導線は、実データのIDを取得できる段階で接続する。
+各機能画面には準備中の表示を置いている。セッションの復元後、未ログイン時はログイン・新規登録、ログイン済みの場合はホームなどのログイン必須画面を利用できる。ログアウトは設定から行う。部屋詳細と清掃対象詳細への一覧からの導線は、実データのIDを取得できる段階で接続する。
 
 ## Supabaseのローカル設定
 
-接続を確認する場合は、ルートの [環境変数のひな形](../.env.example) を `.env.local` にコピーし、Supabaseダッシュボードの **Connect** から取得した Project URL と Publishable key を設定する。アプリの `EXPO_PUBLIC_*` には公開キーを使う。設定なしでも準備中の画面を確認できる。
+接続を確認する場合は、ルートの [環境変数のひな形](../.env.example) を `.env.local` にコピーし、Supabaseダッシュボードの **Connect** から取得した Project URL と Publishable key を設定する。アプリの `EXPO_PUBLIC_*` には公開キーを使う。設定がない場合は認証画面で利用できない旨を案内する。確認メールが有効な場合は、メール内のリンクを開いて確認を済ませてからログインする。
 
 ネイティブのセッションはExpo SecureStoreに保存する。端末の保存上限やストレージエラーで保存に失敗した場合、認証処理側でエラーとして扱う。初期セッションの復元に失敗した場合はログイン・新規登録画面で再試行できる。既に作成済みの開発ビルドでSecureStoreが使えない場合は開発ビルドを作り直す。
 

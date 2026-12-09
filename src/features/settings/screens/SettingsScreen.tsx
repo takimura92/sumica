@@ -6,6 +6,7 @@ export function SettingsScreen() {
     <PendingScreen title="設定">
       <ScreenLink href="/settings/account" label="アカウント設定" />
       <ScreenLink href="/settings/notifications" label="通知設定" />
+      <ScreenLink href="/settings/signout" label="ログアウト" />
     </PendingScreen>
   );
 }

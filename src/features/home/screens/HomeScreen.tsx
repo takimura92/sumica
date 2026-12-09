@@ -7,8 +7,6 @@ export function HomeScreen() {
       <ScreenLink href="/rooms/new" label="部屋登録" />
       <ScreenLink href="/environment/input" label="環境情報入力" />
       <ScreenLink href="/risk-assessment" label="リスク評価詳細" />
-      <ScreenLink href="/signin" label="ログイン" />
-      <ScreenLink href="/signup" label="新規登録" />
     </ScreenLayout>
   );
 }
