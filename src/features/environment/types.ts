@@ -1,6 +1,7 @@
-export type RegionCoordinates = {
+export type Region = {
+  id: string;
   prefecture: string;
-  city: string;
+  municipality: string;
   latitude: number;
   longitude: number;
 };
@@ -8,4 +9,6 @@ export type RegionCoordinates = {
 export type OutdoorWeather = {
   temperatureCelsius: number;
   humidityPercent: number;
+  measuredAt: string;
+  fetchedAt: string;
 };
