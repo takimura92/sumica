@@ -6,23 +6,24 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 type ScreenLayoutProps = PropsWithChildren<{
   title: string;
   align?: 'center' | 'top';
+  compact?: boolean;
   scrollGesture?: NativeGesture;
 }>;
 
-export function ScreenLayout({ title, align = 'center', children, scrollGesture }: ScreenLayoutProps) {
+export function ScreenLayout({ title, align = 'center', compact = false, children, scrollGesture }: ScreenLayoutProps) {
   const insets = useSafeAreaInsets();
 
   const content = (
     <ScrollView
       className="flex-1"
-      contentContainerClassName={align === 'top' ? 'grow p-6 pt-10' : 'grow justify-center p-6'}
+      contentContainerClassName={align === 'top'
+        ? compact ? 'grow px-4 py-5' : 'grow p-6 pt-10'
+        : 'grow justify-center p-6'}
     >
-      <View className="mx-auto w-full max-w-sm gap-5">
+      <View className={compact ? 'mx-auto w-full max-w-[22rem] gap-3' : 'mx-auto w-full max-w-sm gap-5'}>
         <Text
           accessibilityRole="header"
-          className={align === 'top'
-            ? 'text-3xl font-semibold text-text-primary'
-            : 'text-center text-3xl font-semibold text-text-primary'}
+          className={`font-semibold text-text-primary ${compact ? 'text-2xl' : 'text-3xl'} ${align === 'center' ? 'text-center' : ''}`}
         >
           {title}
         </Text>
