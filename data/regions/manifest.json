@@ -1,0 +1,200 @@
+{
+  "source": "MLIT National Land Numerical Information N03 2026",
+  "sourceUrl": "https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N03-2026.html",
+  "referenceDate": "2026-01-01",
+  "coordinateDefinition": "Interior point of the largest polygon for each code; scanline widest interval",
+  "coordinateReferenceSystem": "JGD2011, decimal latitude/longitude",
+  "license": "CC BY 4.0",
+  "count": 1898,
+  "prefectures": 47,
+  "archives": [
+    {
+      "file": "N03-20260101_01_GML.zip",
+      "sha256": "075eaa5ddd53689a4d2efb647fb85a8aed44d9a364d574402cb9208470254dc9"
+    },
+    {
+      "file": "N03-20260101_02_GML.zip",
+      "sha256": "7fe1b8d7ff73d2e3a0d53fc0072fc51335fa600e7f6d6d3a33e6d5675ff2bf89"
+    },
+    {
+      "file": "N03-20260101_03_GML.zip",
+      "sha256": "871e3010f40d79db706cd2c686eda1c5fb0d13437e64ec36618cb8cc355a1265"
+    },
+    {
+      "file": "N03-20260101_04_GML.zip",
+      "sha256": "2123ed0df27c92ed77e1d9d63ad4b764f3acba667963f37b7f0dd44c20e65f79"
+    },
+    {
+      "file": "N03-20260101_05_GML.zip",
+      "sha256": "8669e6d7fd383bb5302851c2c964ba7f33475829712181fe39929b8a8b3900ab"
+    },
+    {
+      "file": "N03-20260101_06_GML.zip",
+      "sha256": "12318a76dd31f36efbf9a44e20af9bf02b40409c321aeb82d6223ceeee743e96"
+    },
+    {
+      "file": "N03-20260101_07_GML.zip",
+      "sha256": "8d002eb07f13044cdb7f0e5e6e28a677ce1096a4a3cc5621e8b2417c924e4c61"
+    },
+    {
+      "file": "N03-20260101_08_GML.zip",
+      "sha256": "afbebbaedc85d1d0f17b7efbc03d30e878fa7f5ece2622658bf520b5156597f4"
+    },
+    {
+      "file": "N03-20260101_09_GML.zip",
+      "sha256": "a610fc25eb579064785f1ff473c8d41c522fcb9bf507c4802af7fc5615da6c02"
+    },
+    {
+      "file": "N03-20260101_10_GML.zip",
+      "sha256": "0981c3412b098ff2a9947e7a8bc57bc353275c2c337b76f7adea52c08b0d7b07"
+    },
+    {
+      "file": "N03-20260101_11_GML.zip",
+      "sha256": "f45239da019b4c77330a752031b758d3a6125c6a6ff49fe4e0be930857ab3643"
+    },
+    {
+      "file": "N03-20260101_12_GML.zip",
+      "sha256": "558348445ef9c8fa609010759061833aff8c009fab98860c03e1bff59ad18d7c"
+    },
+    {
+      "file": "N03-20260101_13_GML.zip",
+      "sha256": "94f10b26256566db970dd74b09d614f059c1e8a432f9244ac9c4add76c32ff16"
+    },
+    {
+      "file": "N03-20260101_14_GML.zip",
+      "sha256": "27ab5aa2982fc6fe81e9c0b08ca75d18177e8228527b2e602ce803e681e7e561"
+    },
+    {
+      "file": "N03-20260101_15_GML.zip",
+      "sha256": "6c19cff61236639e30902e634df6a559682c916e7f3bf064d626a1d3d1849460"
+    },
+    {
+      "file": "N03-20260101_16_GML.zip",
+      "sha256": "c707ccfbe7fddf1882a1d07a28d569f215b9eec1506d770b4e589f74a4619d1a"
+    },
+    {
+      "file": "N03-20260101_17_GML.zip",
+      "sha256": "ab14f6819ec6eb683a71014c87d524de3f77acd4872f8008221278303ff8c641"
+    },
+    {
+      "file": "N03-20260101_18_GML.zip",
+      "sha256": "c463d2192513ceb9a357611e186ea1a0be09d2d7f174c8d674671bea6202167f"
+    },
+    {
+      "file": "N03-20260101_19_GML.zip",
+      "sha256": "ecb815857ced4ef4c74795c46baa73c400208b7fa549e9583d564e7394e12ae9"
+    },
+    {
+      "file": "N03-20260101_20_GML.zip",
+      "sha256": "85bfe8fa33aeaf36213c5c3ee770ed61a865beade8fad7bd274709ca5ea9c163"
+    },
+    {
+      "file": "N03-20260101_21_GML.zip",
+      "sha256": "5ffebfff62a97d17c14911f6b0d6aff8ccc76e4b5f95184ff73d540529eb5ad1"
+    },
+    {
+      "file": "N03-20260101_22_GML.zip",
+      "sha256": "a10ed331f67a75f275c3e3a9ccc9c716a0d6249609b8cf218d7e4254a5a11a0d"
+    },
+    {
+      "file": "N03-20260101_23_GML.zip",
+      "sha256": "23ab80fc0b36e5f42a7f32ee269f1714c8d1d19d04511389e8f1dd973535cfd6"
+    },
+    {
+      "file": "N03-20260101_24_GML.zip",
+      "sha256": "402931b2a0988e85f41ea42386998d654577ac2448dc219f980290b0042472c7"
+    },
+    {
+      "file": "N03-20260101_25_GML.zip",
+      "sha256": "abab202da2d709bba4716967eba59cde3fb83cab8055161d351e953e509a8c77"
+    },
+    {
+      "file": "N03-20260101_26_GML.zip",
+      "sha256": "a4755309cee8eb9365bd2ccbaebd45cedd70d54e03830f757d4c701d5353f1c6"
+    },
+    {
+      "file": "N03-20260101_27_GML.zip",
+      "sha256": "372ec47455c7f379fda4a408f3f319b126ab25a6a9b98de00a453b87b65b1bb0"
+    },
+    {
+      "file": "N03-20260101_28_GML.zip",
+      "sha256": "277f2784d46ff8909139ae5db24bc25351bc5c78632e8206971a472d9aa56796"
+    },
+    {
+      "file": "N03-20260101_29_GML.zip",
+      "sha256": "645b4a5c4ace1844bf589202b3e14294afc479ed6ca994cb24b212db075bf425"
+    },
+    {
+      "file": "N03-20260101_30_GML.zip",
+      "sha256": "819697b7020ea9c5be59821d25843ef73517a04d390e5a031fd491322ff55140"
+    },
+    {
+      "file": "N03-20260101_31_GML.zip",
+      "sha256": "226ba92cba2f357f088039e01babf7379f87b269a6b1e4fb214e9e34a09bbd58"
+    },
+    {
+      "file": "N03-20260101_32_GML.zip",
+      "sha256": "f0db98d24183cde1a9ed452e39e702c63981caecdcf52bddbab52fcaac749701"
+    },
+    {
+      "file": "N03-20260101_33_GML.zip",
+      "sha256": "ddaaff691ac7765345b449b4889752203d7298cdd97e2596a21b949b5c28b08b"
+    },
+    {
+      "file": "N03-20260101_34_GML.zip",
+      "sha256": "791ee53b17b7eafebbda092eec56dab25e970e255fe37e77974caa8c11d06d6d"
+    },
+    {
+      "file": "N03-20260101_35_GML.zip",
+      "sha256": "d7ab036b65c734c124e8960ef868281ea5771d00cc90ce10de7d9c254fa7a7c7"
+    },
+    {
+      "file": "N03-20260101_36_GML.zip",
+      "sha256": "f6a0f6bd6a0689696605669f5350fc289d9a869b55153dd8866d883420579684"
+    },
+    {
+      "file": "N03-20260101_37_GML.zip",
+      "sha256": "eb263ed2f96421739e30b079bba655b1176e67a55bac090fd36bad0d59f8fd69"
+    },
+    {
+      "file": "N03-20260101_38_GML.zip",
+      "sha256": "88061f7ae784bbdd7b81f514ea904dcef853645b6d477691c1ba31091ab41dbf"
+    },
+    {
+      "file": "N03-20260101_39_GML.zip",
+      "sha256": "583804e643ac91edd8bf933603159b9f0de520edf6f55866c5a5bf64cb76989a"
+    },
+    {
+      "file": "N03-20260101_40_GML.zip",
+      "sha256": "8d163af022deeaa283033a3875568399957a27dc4b9acf4d1d8b725adab0a187"
+    },
+    {
+      "file": "N03-20260101_41_GML.zip",
+      "sha256": "97a4774d747096abe44e7140347ac3d3c6855b404f879db5c09b3218fd1d74fa"
+    },
+    {
+      "file": "N03-20260101_42_GML.zip",
+      "sha256": "721c727812c07ae352fc481f0a23e22f5447e908095d1ef32e741652532529cf"
+    },
+    {
+      "file": "N03-20260101_43_GML.zip",
+      "sha256": "e38cdc6102af404f05c2bac5f5219858c3c1d401fb9ff0acf410edd70ae88bd0"
+    },
+    {
+      "file": "N03-20260101_44_GML.zip",
+      "sha256": "ffadc50ce908fc97610d3f438a3e06413e5847bd6e8fe2f629b03622c57fde12"
+    },
+    {
+      "file": "N03-20260101_45_GML.zip",
+      "sha256": "e776df3d55fec701820b4b4a7e926322ab5f5e7830c398c09b042075a765dbf6"
+    },
+    {
+      "file": "N03-20260101_46_GML.zip",
+      "sha256": "71b1debacfaae4a61d425e7e7eb8c585fa885a90321a3bff439be5a1f2fea1ad"
+    },
+    {
+      "file": "N03-20260101_47_GML.zip",
+      "sha256": "7970c476e0222b5f8cb0943b067193d4456604718991151bb418c0096451e885"
+    }
+  ]
+}
