@@ -21,7 +21,7 @@ export function AuthScreenLayout({
   const { hasRestoreError, isSubmitting, retrySession } = useAuth();
 
   return (
-    <ScreenLayout title={title}>
+    <ScreenLayout title={title} keyboardShouldPersistTaps="handled">
       {hasRestoreError ? (
         <>
           <Text accessibilityRole="alert" className="text-center text-base text-text-primary">
