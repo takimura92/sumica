@@ -8,17 +8,23 @@ function client() {
   return supabase;
 }
 
-export async function listRegions(): Promise<Region[]> {
-  const regions: Region[] = [];
-  for (let from = 0; ; from += 1000) {
-    const { data, error } = await client().from('regions')
-      .select('id,prefecture,municipality,latitude,longitude')
-      .order('municipality_code').range(from, from + 999);
-    if (error) throw new RegionSettingsError('市区町村マスターを読み込めませんでした。');
-    regions.push(...(data ?? []));
-    if (!data || data.length < 1000) break;
-  }
-  return regions.sort((a, b) => a.prefecture.localeCompare(b.prefecture, 'ja') || a.municipality.localeCompare(b.municipality, 'ja'));
+const REGION_FIELDS = 'id,prefecture,municipality,latitude,longitude';
+
+export async function findRegion(prefecture: string, municipality: string): Promise<Region | null> {
+  const { data, error } = await client().from('regions')
+    .select(REGION_FIELDS)
+    .eq('prefecture', prefecture.trim())
+    .eq('municipality', municipality.trim())
+    .maybeSingle();
+  if (error) throw new RegionSettingsError('市区町村を確認できませんでした。');
+  return data;
+}
+
+export async function getRegion(regionId: string): Promise<Region | null> {
+  const { data, error } = await client().from('regions')
+    .select(REGION_FIELDS).eq('id', regionId).maybeSingle();
+  if (error) throw new RegionSettingsError('保存済みの市区町村を読み込めませんでした。');
+  return data;
 }
 
 export async function getSavedRegionId(userId: string): Promise<string | null> {
