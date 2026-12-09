@@ -46,6 +46,7 @@ export function SignInScreen() {
         submitLabel="ログイン"
         submittingLabel="ログイン中…"
         errorMessage={errorMessage}
+        onClearError={() => setErrorMessage('')}
         onSubmit={handleSignIn}
       />
     </AuthScreenLayout>

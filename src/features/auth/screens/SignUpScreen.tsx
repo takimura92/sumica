@@ -53,6 +53,7 @@ export function SignUpScreen() {
           submitLabel="新規登録"
           submittingLabel="登録中…"
           errorMessage={errorMessage}
+          onClearError={() => setErrorMessage('')}
           onSubmit={handleSignUp}
         />
       )}
