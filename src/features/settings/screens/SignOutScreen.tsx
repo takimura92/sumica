@@ -27,7 +27,7 @@ export function SignOutScreen() {
   }
 
   return (
-    <ScreenLayout title="ログアウト">
+    <ScreenLayout title="ログアウト" align="top">
       <Text className="text-base text-text-primary">この端末からログアウトしますか？</Text>
       {hasError && (
         <Text accessibilityRole="alert" className="rounded-xl bg-danger-light p-3 text-base text-text-primary">

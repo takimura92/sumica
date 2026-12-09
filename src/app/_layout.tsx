@@ -38,6 +38,7 @@ function RootNavigator() {
         <Stack.Screen name="rooms/templates" />
         <Stack.Screen name="rooms/[roomId]/index" />
         <Stack.Screen name="rooms/[roomId]/furniture" />
+        <Stack.Screen name="settings/[section]" />
         <Stack.Screen name="settings/account" />
         <Stack.Screen name="settings/notifications" />
         <Stack.Screen name="settings/signout" />
