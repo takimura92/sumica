@@ -75,12 +75,21 @@ function interiorPoint(rings) {
 
 const rows = new Map();
 const seenPrefectures = new Set();
+const seenMunicipalityCodes = new Set();
+const isWindows = process.platform === 'win32';
+const zipTool = isWindows ? join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe') : 'unzip';
+
 for (const code of codes) {
   const zip = join(source, zipName(code));
   if (!existsSync(zip)) throw new Error(`Missing ${zip}; run with --download`);
   const geojson = `N03-${year}_${code}.geojson`;
-  const result = spawnSync('tar', ['-xOf', zip, geojson], { maxBuffer: 150 * 1024 * 1024 });
-  if (result.status !== 0) throw new Error(`Cannot extract ${geojson}: ${result.stderr.toString()}`);
+  const args = isWindows ? ['-xOf', zip, geojson] : ['-p', zip, geojson];
+  const result = spawnSync(zipTool, args, {
+    encoding: 'utf8',
+    maxBuffer: 150 * 1024 * 1024,
+  });
+  if (result.error) throw new Error(`Cannot run ${zipTool} to extract ${geojson}: ${result.error.message}`, { cause: result.error });
+  if (result.status !== 0) throw new Error(`Cannot extract ${geojson}: ${result.stderr.trim()}`);
   const features = JSON.parse(result.stdout.toString('utf8')).features;
   for (const feature of features) {
     const props = feature.properties;
@@ -93,6 +102,7 @@ for (const code of codes) {
       throw new Error(`Invalid code/name in ${geojson}: ${JSON.stringify(props)}`);
     }
     seenPrefectures.add(prefecture);
+    seenMunicipalityCodes.add(municipalityCode);
     const previous = rows.get(municipalityCode);
     if (previous && (previous.prefecture !== prefecture || previous.municipality !== municipality)) {
       throw new Error(`Conflicting names for ${municipalityCode}`);
@@ -115,6 +125,8 @@ for (const code of codes) {
 }
 
 if (seenPrefectures.size !== 47) throw new Error(`Expected 47 prefectures, got ${seenPrefectures.size}`);
+const missingCodes = [...seenMunicipalityCodes].filter(code => !rows.has(code));
+if (missingCodes.length) throw new Error(`No valid polygon for municipality codes: ${missingCodes.sort().join(', ')}`);
 for (const row of rows.values()) {
   if (!Number.isFinite(row.latitude) || row.latitude < 20 || row.latitude > 46 ||
       !Number.isFinite(row.longitude) || row.longitude < 122 || row.longitude > 154) {

@@ -8,14 +8,14 @@ function client() {
   return supabase;
 }
 
-const REGION_FIELDS = 'id,prefecture,municipality,latitude,longitude';
+const REGION_FIELDS = 'id,prefecture,municipality,municipality_code';
 
-export async function findRegion(prefecture: string, municipality: string): Promise<Region | null> {
+export async function findRegions(prefecture: string, municipality: string): Promise<Region[]> {
   const { data, error } = await client().from('regions')
     .select(REGION_FIELDS)
     .eq('prefecture', prefecture.trim())
     .eq('municipality', municipality.trim())
-    .maybeSingle();
+    .order('municipality_code');
   if (error) throw new RegionSettingsError('市区町村を確認できませんでした。');
   return data;
 }

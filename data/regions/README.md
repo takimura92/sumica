@@ -2,7 +2,7 @@
 
 出典は国土交通省「[国土数値情報 行政区域データ N03・2026年版](https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N03-2026.html)」です。原典には国土地理院「数値地図（国土基本情報）」等が使われています。ライセンスは CC BY 4.0 です。元データ47件の SHA-256 は `manifest.json` に記録しました。
 
-`node scripts/generate-regions.mjs --download` で公式 ZIP を取得し、CSV、SQL、マニフェストを再生成します。再実行時には取得済み ZIP を利用します。元 ZIP は Git 管理対象外です。
+ZIP の展開には、Windows では OS 付属の `System32\tar.exe`（bsdtar）、macOS・Linux では `unzip` を使います。`node scripts/generate-regions.mjs --download` で公式 ZIP を取得し、CSV、SQL、マニフェストを再生成します。再実行時には取得済み ZIP を利用します。元 ZIP は Git 管理対象外です。
 
 - `municipality_code`: N03_007 の5桁コード（文字列。先頭ゼロを維持）
 - `prefecture`: N03_001
@@ -13,4 +13,4 @@
 
 生成時に5桁形式、都道府県コードの一致、同一コードの名称一致、欠損、47都道府県の存在、国内の緯度経度範囲を検査します。SQL は `municipality_code` の衝突時に名称・座標が異なる行だけ更新し、`id` と参照行を維持します。行の削除は行いません。
 
-共有DBへの登録は承認後に `npx.cmd supabase db query --file data/regions/upsert-regions-20260101.sql --remote --yes` を実行します。登録前に対象DBの既存行とマイグレーション履歴を再確認してください。
+共有DBへの登録は、対象DBの既存行とマイグレーション履歴を確認したうえで、[DBマイグレーション手順](../../docs/db-migrations.md)の `supabase db push --dry-run` と承認後の `supabase db push` で行います。初回の地域データはシードマイグレーション `20261209091000_seed_regions.sql` として適用されます。

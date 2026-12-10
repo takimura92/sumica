@@ -5,6 +5,9 @@ const CORS = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-retry-count',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
+const WEATHER_TIMEOUT_MS = 8000;
+const CACHE_POLL_INTERVAL_MS = 500;
+const CACHE_WAIT_MS = WEATHER_TIMEOUT_MS + 2000;
 
 function json(body: unknown, status = 200): Response {
   return Response.json(body, { status, headers: { ...CORS, 'Cache-Control': 'no-store' } });
@@ -58,7 +61,7 @@ Deno.serve(async (request) => {
   if (regionError) return json({ error: 'database_failed' }, 503);
   if (!region) return json({ error: 'region_not_found' }, 404);
 
-  for (let attempt = 0; attempt < 6; attempt++) {
+  for (let waited = 0; waited <= CACHE_WAIT_MS; waited += CACHE_POLL_INTERVAL_MS) {
     const { data, error } = await admin.rpc('claim_outdoor_weather', {
       p_region_id: regionId, p_user_id: user.id, p_ttl_seconds: ttl,
       p_global_daily_limit: globalLimit, p_global_monthly_limit: monthlyLimit,
@@ -73,17 +76,19 @@ Deno.serve(async (request) => {
     if (claim.status === 'limited') return json({ error: 'rate_limited' }, 429);
     if (claim.status === 'missing_region') return json({ error: 'region_not_found' }, 404);
     if (claim.status === 'pending') {
-      await new Promise(resolve => setTimeout(resolve, 500));
+      if (waited === CACHE_WAIT_MS) break;
+      await new Promise(resolve => setTimeout(resolve, CACHE_POLL_INTERVAL_MS));
       continue;
     }
     if (claim.status !== 'claimed' || !claim.lease_id) return json({ error: 'cache_unavailable' }, 503);
     const leaseId = claim.lease_id;
+    let leaseCompleted = false;
     try {
       const url = new URL('https://api.weatherapi.com/v1/current.json');
       url.searchParams.set('key', weatherKey);
       url.searchParams.set('q', `${region.latitude},${region.longitude}`);
       url.searchParams.set('aqi', 'no');
-      const upstream = await fetch(url, { signal: AbortSignal.timeout(8000) });
+      const upstream = await fetch(url, { signal: AbortSignal.timeout(WEATHER_TIMEOUT_MS) });
       if (!upstream.ok) return json({ error: 'weather_upstream_failed' }, 502);
       const body: unknown = await upstream.json();
       const current = (body as { current?: Record<string, unknown> })?.current;
@@ -100,13 +105,21 @@ Deno.serve(async (request) => {
         p_humidity: humidity, p_measured_at: new Date(measuredAt * 1000).toISOString(),
       });
       if (completeError || !completed) return json({ error: 'cache_unavailable' }, 503);
+      leaseCompleted = true;
       return json({ temperatureCelsius: temperature, humidityPercent: humidity,
         measuredAt: new Date(measuredAt * 1000).toISOString(), fetchedAt: new Date().toISOString() });
     } catch {
       return json({ error: 'weather_network_failed' }, 502);
     } finally {
       // Failed requests retain their reserved quota. Release only this request's lease.
-      await admin.rpc('release_outdoor_weather', { p_region_id: regionId, p_lease_id: leaseId });
+      if (!leaseCompleted) {
+        try {
+          await admin.rpc('release_outdoor_weather', { p_region_id: regionId, p_lease_id: leaseId })
+            .abortSignal(AbortSignal.timeout(1000));
+        } catch {
+          // The lease expires automatically if cleanup fails.
+        }
+      }
     }
   }
   return json({ error: 'weather_busy' }, 503);

@@ -27,8 +27,9 @@ async function run({ authorized = true, claims = [], weather = null, env = baseE
     from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({
       data: { latitude: 35, longitude: 139 }, error: null,
     }) }) }) }),
-    rpc: async (name, args) => {
+    rpc: (name, args) => {
       rpcCalls.push({ name, args });
+      if (name === 'release_outdoor_weather') return { abortSignal: async () => ({ error: null }) };
       if (name === 'claim_outdoor_weather') return { data: claims.shift(), error: null };
       return { data: true, error: null };
     },
@@ -64,6 +65,13 @@ assert.equal(resultCase.response.status, 200);
 assert.equal(resultCase.body.temperatureCelsius, 24);
 assert.equal(resultCase.upstreamCalls, 0);
 
+resultCase = await run({ claims: [
+  ...Array.from({ length: 16 }, () => ({ status: 'pending' })),
+  { status: 'cached', temperature: 24, humidity: 65 },
+] });
+assert.equal(resultCase.response.status, 200);
+assert.equal(resultCase.upstreamCalls, 0);
+
 resultCase = await run({ claims: [{ status: 'limited' }] });
 assert.equal(resultCase.response.status, 429);
 assert.equal(resultCase.upstreamCalls, 0);
@@ -75,6 +83,7 @@ assert.equal(resultCase.response.status, 200);
 assert.equal(resultCase.upstreamCalls, 1);
 assert.equal(resultCase.upstreamQuery, '35,139');
 assert.ok(resultCase.rpcCalls.some(call => call.name === 'complete_outdoor_weather'));
+assert.ok(!resultCase.rpcCalls.some(call => call.name === 'release_outdoor_weather'));
 
 resultCase = await run({ claims: [{ status: 'claimed', lease_id: regionId }] });
 assert.equal(resultCase.response.status, 502);

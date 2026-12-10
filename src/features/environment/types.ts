@@ -2,8 +2,7 @@ export type Region = {
   id: string;
   prefecture: string;
   municipality: string;
-  latitude: number;
-  longitude: number;
+  municipality_code: string;
 };
 
 export type OutdoorWeather = {
