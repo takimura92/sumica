@@ -23,6 +23,7 @@ export function RegionSettingsScreen() {
   const [lookupError, setLookupError] = useState<string | null>(null);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [weatherError, setWeatherError] = useState<string | null>(null);
+  const [weatherRetryCount, setWeatherRetryCount] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [loadedUserId, setLoadedUserId] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -77,7 +78,7 @@ export function RegionSettingsScreen() {
       } finally { if (request === weatherRequest.current) setIsWeatherLoading(false); }
     })();
     return () => { weatherRequest.current += 1; };
-  }, [savedRegionId]);
+  }, [savedRegionId, weatherRetryCount]);
 
   const isReady = !!session && !isLoading && loadedUserId === userId;
   const canSave = !!matchedRegion && matchedRegion.id !== savedRegionId && !isSaving;
@@ -152,7 +153,20 @@ export function RegionSettingsScreen() {
       <Text className="text-lg font-semibold text-text-primary">設定済み地域と屋外の気象情報</Text>
       <Text className="text-base text-text-primary">地域：{savedRegion ? `${savedRegion.prefecture}${savedRegion.municipality}` : '未設定'}</Text>
       {isWeatherLoading ? <Text className="text-base text-text-secondary">気象情報を取得中...</Text> : null}
-      {weatherError ? <Text accessibilityRole="alert" className="text-base text-text-primary">{weatherError}</Text> : null}
+      {savedRegionId && weatherError && !isWeatherLoading ? <>
+        <Text accessibilityRole="alert" className="text-base text-text-primary">{weatherError}</Text>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => {
+            setWeatherError(null);
+            setIsWeatherLoading(true);
+            setWeatherRetryCount(count => count + 1);
+          }}
+          className="min-h-12 items-center justify-center rounded-xl bg-button-primary px-4 active:bg-button-primary-pressed"
+        >
+          <Text className="text-base font-bold text-text-on-primary">天気を再取得する</Text>
+        </Pressable>
+      </> : null}
       <Text className="text-base text-text-primary">屋外の気温：{weather ? `${weather.temperatureCelsius} ℃` : '未取得'}</Text>
       <Text className="text-base text-text-primary">屋外の湿度：{weather ? `${weather.humidityPercent} %` : '未取得'}</Text>
     </View> : null}
