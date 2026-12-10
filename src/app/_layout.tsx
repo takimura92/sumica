@@ -41,6 +41,7 @@ function RootNavigator() {
         <Stack.Screen name="settings/[section]" />
         <Stack.Screen name="settings/account" />
         <Stack.Screen name="settings/notifications" />
+        <Stack.Screen name="settings/region" />
         <Stack.Screen name="settings/signout" />
       </Stack.Protected>
     </Stack>

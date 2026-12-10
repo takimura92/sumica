@@ -30,21 +30,22 @@
 - タイトルはコミット件名と同じ形式にする。GitHubのPR作成画面では、[PRテンプレート](../.github/pull_request_template.md) が既定ブランチに入った後に本文へ自動挿入される。見出しを残し、必須欄で該当しない項目には「なし」と記載する。
 - 未完成の共有はDraft PRにし、レビュー可能になったらReadyへ変更する。
 - UI変更には画像または動画を添える。DB変更にはマイグレーション、RLS確認結果、設計書の更新を含める。[DBマイグレーション手順](db-migrations.md)
-- `develop` 宛てのPRは、Ready状態で最新コミットのCodeRabbitレビューが完了し、CIが成功したらマージできる。PR作成者が `takimura92` 以外の場合は、`takimura92` が指摘を確認し、最新コミットを **Approve** する。追加push後は新しいレビューと、メンバーのPRなら所有者の再承認を待つ。承認結果は `sumica/owner-approval` で確認する。指摘を残すかどうかは所有者が判断する。
+- `develop` 宛てのPRは、Ready状態で最新コミットのCodeRabbitレビューが完了し、CIが成功したらマージできる。PR作成者が `takimura92` 以外の場合は、`takimura92` が指摘を確認し、最新コミットを **Approve** する。追加push後は新しいレビューと、メンバーのPRなら所有者の再承認を待つ。指摘を残すかどうかは所有者が判断する。
 - MVPが完成したら `develop` から `main` へのリリースPRを作る。`main` の承認ルールはリリース時に決める。
 - 自動レビューが開始しない場合や全差分を再確認したい場合は、PRに `@coderabbitai full review` とコメントする。
 
 ## CodeRabbitの導入
 
+
 1. リポジトリ所有者がCodeRabbitにGitHubでログインし、`Only select repositories` で `takimura92/sumica` を選んでGitHub Appをインストールする。[GitHub連携手順](https://docs.coderabbit.ai/platforms/github-com)
-2. テストPRを作る前に、[CodeRabbit設定](../.coderabbit.yaml)、[承認イベントを受け取るワークフロー](../.github/workflows/pr-approvals.yml)、[承認ステータスを更新するワークフロー](../.github/workflows/owner-approval-status.yml) を既定ブランチの `develop` に反映する。個人所有のリポジトリでは既定でリポジトリ所有者を承認者にする。Organization所有の場合や別の担当者を指定する場合は、**Settings → Secrets and variables → Actions → Variables** に `PR_APPROVAL_OWNER` を作成してGitHubユーザー名を入力し、必要に応じて [CODEOWNERS](../.github/CODEOWNERS) の担当者も更新する。
+2. [CodeRabbit設定](../.coderabbit.yaml) と [承認チェック](../.github/workflows/pr-approvals.yml) を `develop` に反映する。個人所有のリポジトリでは既定でリポジトリ所有者を承認者にする。Organization所有の場合や別の担当者を指定する場合は、**Settings → Secrets and variables → Actions → Variables** に `PR_APPROVAL_OWNER` を作成してGitHubユーザー名を入力し、必要に応じて [CODEOWNERS](../.github/CODEOWNERS) の担当者も更新する。
 3. 所有者とメンバーがテストPRを作り、下記の手順でチェックの結果を確認する。CodeRabbitの過去の **Request changes** がマージを止めている場合は、所有者が該当レビューを **Dismiss review** で取り消す。[自動承認を無効にした場合の挙動](https://docs.coderabbit.ai/pr-reviews/automatic-approvals#turn-off-automatic-approvals)
 4. **Settings → Rules → Rulesets → New ruleset → New branch ruleset** で、対象を `develop`、状態を **Active** にする。**Require a pull request before merging** を有効にし、**Required approvals** は **0** にする。最新pushに対するGitHub標準の承認要件と **Require conversation resolution before merging** はオフにする。このルールセットにはバイパスを追加しない。
 5. 同じルールセットで **Require status checks to pass before merging** を有効にし、次のチェックを追加する。チェックが一覧に出るよう、先にテストPRで実行する。[GitHubのルールセット設定](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/creating-rulesets-for-a-repository)
 
    | チェック | 提供元 |
    | --- | --- |
-   | `sumica/owner-approval` | GitHub Actions |
+   | `Required PR approvals` | GitHub Actions |
    | `Lint and typecheck` | GitHub Actions |
    | `Branch, title, and commits` | GitHub Actions |
    | `CodeRabbit` | CodeRabbit |
@@ -55,18 +56,14 @@
 
 ### マージ条件の確認
 
-既存リポジトリで `Required PR approvals` から切り替える場合は、まず [新ワークフロー](../.github/workflows/owner-approval-status.yml) を既定ブランチへマージする。次にテストPRで、承認前に `sumica/owner-approval` が待機、承認後に成功へ変わることを確認する。必要に応じて Actions の **Owner approval status** から PR 番号を指定して再判定できる。最後に `develop` の Ruleset で、必須チェック名を `Required PR approvals` から `sumica/owner-approval` に置き換え、提供元は GitHub Actions を選ぶ。他の必須チェックは引き続き指定する。
-
-既存の `PR approvals` ワークフローの実行完了が、新しいステータスの更新を起動する。新ワークフローは GitHub API で最新の承認を調べ、コミットごとに同じステータス名を更新する。切り替え後のマージ判定は `sumica/owner-approval` で確認する。
-
-自動実行と手動実行は、対象のコミットSHAごとに判定と投稿を直列化する。同じSHAを使う未クローズの `develop` 宛てPRが複数ある場合は、各PRが個別に承認条件を満たすまで、共通のステータスを承認待ちにする。成功を報告する直前に、対象PRと承認結果を再確認する。PRを閉じたときやマージ先を変更したときも再判定する。GitHub Actionsによる再判定はイベント後に行われるため、表示が更新されるまで時間差がある。
+`develop` の既存ルールセットで `sumica/owner-approval` を必須にしている場合は、テストPRの最新コミットで `Required PR approvals` が実行され、承認条件を満たしたときに成功することを確認する。その後、ルールセット内の旧チェックを `Required PR approvals` に置き換え、提供元に GitHub Actions を選ぶ。
 
 - 所有者のReady PRで、指摘が残っていても最新コミットのCodeRabbitチェックが `Finished`（`Review completed`）になり、CIと承認チェックが成功すればマージ可能になることを確認する。
 - メンバーのReady PRで、CodeRabbitとCIの完了後も所有者の承認が付くまでマージできないことを確認する。他のメンバーのApproveでは通過せず、所有者が最新コミットをApproveすると通過する。
 - 追加pushで古い承認が使えなくなること、所有者の承認を取り消すと再実行されたチェックが失敗すること、Draft PRがマージできないことを確認する。承認の取り消しや変更要求からチェック結果が更新されるまでは時間差があるため、その間はマージを待つ。
 - CodeRabbitチェックは、レビュー中、エラー、キャンセル、未報告の場合にマージを止める。GitHub上ではスキップや利用上限も必須チェックを通過するため、最新コミットの結果を開いて `Review completed` を確認する。レビューが実行されていなければマージせず、`@coderabbitai full review` で再依頼する。チェックの成功だけで全ファイルのレビュー完了を保証することはできない。[CodeRabbitチェックの仕様](https://docs.coderabbit.ai/pr-reviews/status-check)
 
-切り替え後に新しい必須チェックが報告されない場合は、Actionsの **Owner approval status** のログと対象PRの最新コミットを確認する。切り替え前に旧チェックが複数失敗してマージが止まった場合は、承認後に失敗した実行を再実行する。
+承認チェックが報告されずマージが止まった場合は、管理者がルールセットを確認し、未報告の承認チェックの必須指定を一時的に解除する。旧 `sumica/owner-approval` が残っている場合はその指定も確認する。復旧中は既存のCIとコードオーナー承認を適用し、PR上で必要な承認を確認する。原因を解消してテストPRで確認した後、`Required PR approvals` を必須に戻す。
 
 ## レビュー観点
 
