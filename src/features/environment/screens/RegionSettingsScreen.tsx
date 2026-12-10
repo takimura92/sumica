@@ -13,6 +13,7 @@ export function RegionSettingsScreen() {
   const { session, isLoading: isAuthLoading } = useAuth();
   const userId = session?.user.id;
   const loadingColor = useCSSVariable('--color-text-disabled');
+  const placeholderColor = useCSSVariable('--color-text-secondary');
   const [prefecture, setPrefecture] = useState('');
   const [municipality, setMunicipality] = useState('');
   const [matchedRegion, setMatchedRegion] = useState<Region | null>(null);
@@ -53,8 +54,7 @@ export function RegionSettingsScreen() {
         const saved = savedId ? await getRegion(savedId) : null;
         if (!active) return;
         setSavedRegion(saved);
-        if (saved) { setPrefecture(saved.prefecture); setMunicipality(saved.municipality); setMatchedRegion(saved); }
-        else if (savedId) setLoadError('保存済みの市区町村がマスターに見つかりません。');
+        if (savedId && !saved) setLoadError('保存済みの市区町村がマスターに見つかりません。');
       } catch (cause) {
         if (active) setLoadError(cause instanceof RegionSettingsError ? cause.message : '地域を読み込めませんでした。');
       } finally { if (active) { setLoadedUserId(userId); setIsLoading(false); } }
@@ -80,6 +80,7 @@ export function RegionSettingsScreen() {
   }, [savedRegionId]);
 
   const isReady = !!session && !isLoading && loadedUserId === userId;
+  const canSave = !!matchedRegion && matchedRegion.id !== savedRegionId && !isSaving;
 
   function changePrefecture(value: string) {
     lookupRequest.current += 1;
@@ -100,7 +101,7 @@ export function RegionSettingsScreen() {
   }
 
   async function handleLookup() {
-    if (!isReady || !prefecture.trim() || !municipality.trim()) return;
+    if (!isReady || isSaving || isLookingUp || matchedRegion || !prefecture.trim() || !municipality.trim()) return;
     const request = ++lookupRequest.current;
     setIsLookingUp(true);
     setMatchedRegion(null);
@@ -109,7 +110,7 @@ export function RegionSettingsScreen() {
       const region = await findRegion(prefecture, municipality);
       if (request !== lookupRequest.current) return;
       if (region) setMatchedRegion(region);
-      else setLookupError('入力された都道府県，市区町村の組み合わせは見つかりませんでした．名称を確認してください．');
+      else setLookupError('その都道府県に該当する市区町村が見つかりません。入力した地域名を確認してください。');
     } catch (cause) {
       if (request === lookupRequest.current) setLookupError(cause instanceof RegionSettingsError ? cause.message : '市区町村を確認できませんでした。');
     } finally {
@@ -118,7 +119,7 @@ export function RegionSettingsScreen() {
   }
 
   async function handleSave() {
-    if (isSavingRef.current || !session || !matchedRegion) return;
+    if (isSavingRef.current || !canSave || !session || !matchedRegion) return;
     isSavingRef.current = true; setIsSaving(true); setSaveMessage(null);
     try {
       await saveRegion(session.user.id, matchedRegion.id);
@@ -136,21 +137,14 @@ export function RegionSettingsScreen() {
     {isReady && loadError ? <Text accessibilityRole="alert" className="rounded-xl bg-danger-light p-3 text-base text-text-primary">{loadError}</Text> : null}
     {isReady ? <>
       <Text className="text-base font-medium text-text-primary">都道府県</Text>
-      <TextInput accessibilityLabel="都道府県" value={prefecture} onChangeText={changePrefecture} placeholder="例：東京都" autoCorrect={false} maxLength={30} className="min-h-14 rounded-xl border border-border bg-surface px-4 text-base text-text-primary" />
+      <TextInput accessibilityLabel="都道府県" value={prefecture} onChangeText={changePrefecture} onBlur={handleLookup} placeholder="例：北海道" placeholderTextColor={placeholderColor} autoComplete="off" autoCorrect={false} editable={!isSaving} maxLength={30} className="min-h-14 rounded-xl border border-border bg-surface px-4 text-base text-text-primary" />
       <Text className="text-base font-medium text-text-primary">市区町村</Text>
-      <TextInput accessibilityLabel="市区町村" value={municipality} onChangeText={changeMunicipality} placeholder="例：千代田区" autoCorrect={false} maxLength={60} returnKeyType="search" onSubmitEditing={handleLookup} className="min-h-14 rounded-xl border border-border bg-surface px-4 text-base text-text-primary" />
-      <Text className="text-sm text-text-secondary">政令指定都市は「札幌市中央区」のように区まで入力してください。</Text>
-      <Pressable accessibilityRole="button" accessibilityState={{ disabled: !prefecture.trim() || !municipality.trim() || isLookingUp, busy: isLookingUp }} disabled={!prefecture.trim() || !municipality.trim() || isLookingUp} onPress={handleLookup} className={!prefecture.trim() || !municipality.trim() || isLookingUp ? 'min-h-14 items-center justify-center rounded-xl bg-button-disabled px-4' : 'min-h-14 items-center justify-center rounded-xl bg-button-primary px-4 active:bg-button-primary-pressed'}>
-        {isLookingUp ? <ActivityIndicator color={loadingColor} /> : <Text className={!prefecture.trim() || !municipality.trim() ? 'text-xl font-bold text-text-disabled' : 'text-xl font-bold text-text-on-primary'}>地域を確認する</Text>}
-      </Pressable>
+      <TextInput accessibilityLabel="市区町村" value={municipality} onChangeText={changeMunicipality} onBlur={handleLookup} placeholder="例：札幌市中央区" placeholderTextColor={placeholderColor} autoComplete="off" autoCorrect={false} editable={!isSaving} maxLength={60} returnKeyType="done" className="min-h-14 rounded-xl border border-border bg-surface px-4 text-base text-text-primary" />
+      {isLookingUp ? <Text accessibilityLiveRegion="polite" className="text-sm text-text-secondary">入力した地域を確認中...</Text> : null}
       {lookupError ? <Text accessibilityRole="alert" className="rounded-xl bg-danger-light p-3 text-base text-text-primary">{lookupError}</Text> : null}
-      {matchedRegion ? <View className="gap-1 rounded-xl border border-border bg-surface p-4">
-        <Text className="text-base font-medium text-text-primary">一致した地域：{matchedRegion.prefecture}{matchedRegion.municipality}</Text>
-        <Text className="text-base text-text-primary">代表緯度：{matchedRegion.latitude}°</Text>
-        <Text className="text-base text-text-primary">代表経度：{matchedRegion.longitude}°</Text>
-      </View> : null}
-      <Pressable accessibilityRole="button" accessibilityState={{ disabled: !matchedRegion || isSaving, busy: isSaving }} disabled={!matchedRegion || isSaving} onPress={handleSave} className={!matchedRegion || isSaving ? 'min-h-14 items-center justify-center rounded-xl bg-button-disabled px-4' : 'min-h-14 items-center justify-center rounded-xl bg-button-primary px-4 active:bg-button-primary-pressed'}>
-        {isSaving ? <ActivityIndicator color={loadingColor} /> : <Text className={matchedRegion ? 'text-xl font-bold text-text-on-primary' : 'text-xl font-bold text-text-disabled'}>地域を保存する</Text>}
+      {matchedRegion && matchedRegion.id === savedRegionId && !saveMessage ? <Text className="text-sm text-text-secondary">この地域は設定済みです。</Text> : null}
+      <Pressable accessibilityRole="button" accessibilityLabel="天気の取得先に設定する" accessibilityState={{ disabled: !canSave, busy: isSaving }} disabled={!canSave} onPress={handleSave} className={!canSave ? 'min-h-14 items-center justify-center rounded-xl bg-button-disabled px-4' : 'min-h-14 items-center justify-center rounded-xl bg-button-primary px-4 active:bg-button-primary-pressed'}>
+        {isSaving ? <ActivityIndicator color={loadingColor} /> : <Text className={canSave ? 'text-xl font-bold text-text-on-primary' : 'text-xl font-bold text-text-disabled'}>天気の取得先に設定する</Text>}
       </Pressable>
       {saveMessage ? <Text accessibilityRole="alert" className="text-base text-text-primary">{saveMessage}</Text> : null}
     </> : null}
@@ -161,7 +155,6 @@ export function RegionSettingsScreen() {
       {weatherError ? <Text accessibilityRole="alert" className="text-base text-text-primary">{weatherError}</Text> : null}
       <Text className="text-base text-text-primary">屋外の気温：{weather ? `${weather.temperatureCelsius} ℃` : '未取得'}</Text>
       <Text className="text-base text-text-primary">屋外の湿度：{weather ? `${weather.humidityPercent} %` : '未取得'}</Text>
-      <Text className="text-sm text-text-secondary">気温・湿度は屋外の値です。室内の実測値ではありません。</Text>
     </View> : null}
     <ScreenLink href="/settings" label="設定へ戻る" dismissTo />
   </ScreenLayout>;
