@@ -10,10 +10,13 @@ import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
 import { useCSSVariable } from 'uniwind';
 
 import { furnitureCatalog, type FurniturePlacement } from './furniture-catalog';
-import { fitRoom, getRoomBounds, hitFurniture, keepInsideRoom, toRoomPoint } from './layout-geometry';
+import { fitRoom, furnitureFitsOutline, getRoomBounds, hitFurniture, keepInsideRoom, toRoomPoint } from './layout-geometry';
+import type { RoomOpening } from './room-outline';
+import { roomOpeningDrawings } from './opening-drawing';
 
 export type RoomCanvasProps = {
   vertices: readonly { x: number; y: number }[];
+  openings?: RoomOpening[];
   furniture: FurniturePlacement[];
   appliedMove: number;
   scrollGesture: NativeGesture | undefined;
@@ -66,9 +69,9 @@ function FurnitureSprite({ item, drag, pendingMoves, outline, image, scale }: {
   );
 }
 
-export default function RoomCanvas({ vertices, furniture, appliedMove, scrollGesture, selectedId, onSelect, onMove }: RoomCanvasProps) {
+export default function RoomCanvas({ vertices, openings, furniture, appliedMove, scrollGesture, selectedId, onSelect, onMove }: RoomCanvasProps) {
   const [size, setSize] = useState({ width: 0, height: 0 });
-  const [fill, wall, selection] = useCSSVariable(['--color-surface', '--color-text-secondary', '--color-primary-dark']);
+  const [fill, wall, selection, doorColor] = useCSSVariable(['--color-surface', '--color-text-secondary', '--color-primary-dark', '--color-text-primary']);
   const images = {
     bed: useImage(furnitureCatalog.bed.image),
     desk: useImage(furnitureCatalog.desk.image),
@@ -122,6 +125,7 @@ export default function RoomCanvas({ vertices, furniture, appliedMove, scrollGes
       const adjusted = keepInsideRoom({
         ...item, x: item.x + translationX / viewport.scale, y: item.y + translationY / viewport.scale,
       }, bounds);
+      if (!furnitureFitsOutline(adjusted, vertices)) return;
       drag.set({ id: item.id, x: adjusted.x, y: adjusted.y });
     },
     onDeactivate: ({ canceled }) => {
@@ -166,6 +170,15 @@ export default function RoomCanvas({ vertices, furniture, appliedMove, scrollGes
                   <Path path={roomPath} color={String(wall)} strokeWidth={2 / viewport.scale} style="stroke">
                     <CornerPathEffect r={7} />
                   </Path>
+                  {openings && roomOpeningDrawings(vertices, openings).map(({ opening, angle, mask, path }, index) => (
+                    <Group key={opening.id ?? index} transform={[{ translateX: opening.x }, { translateY: opening.y }]}>
+                      <Group transform={[{ rotate: angle }]}>
+                        <Path path={mask} color={String(fill)} />
+                        <Path path={path} style="stroke" strokeWidth={1.6 / viewport.scale}
+                          color={String(opening.structure_type === 'window' ? selection : doorColor)} />
+                      </Group>
+                    </Group>
+                  ))}
                   {furniture.map(item => (
                     <FurnitureSprite
                       key={item.id}

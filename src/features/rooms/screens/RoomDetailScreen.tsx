@@ -1,17 +1,45 @@
 import { useLocalSearchParams } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { Text } from 'react-native';
 
-import { PendingScreen } from '../../../components/PendingScreen';
+import { PrimaryButton } from '../../../components/PrimaryButton';
+import { ScreenLayout } from '../../../components/ScreenLayout';
 import { ScreenLink } from '../../../components/ScreenLink';
+import { RoomSettingsForm } from '../components/RoomSettingsForm';
+import { loadRoom, type RoomLayout } from '../room-data';
 
 export function RoomDetailScreen() {
   const { roomId } = useLocalSearchParams<{ roomId: string }>();
+  return <RoomDetails key={roomId} roomId={roomId} />;
+}
+
+function RoomDetails({ roomId }: { roomId: string }) {
+  const [result, setResult] = useState<RoomLayout | 'failed' | null>(null);
+  const [attempt, setAttempt] = useState(0);
+
+  function reload() {
+    setResult(null);
+    setAttempt(value => value + 1);
+  }
+
+  useEffect(() => {
+    let active = true;
+    void loadRoom(roomId).then(room => { if (active) setResult(room); }, () => { if (active) setResult('failed'); });
+    return () => { active = false; };
+  }, [roomId, attempt]);
 
   return (
-    <PendingScreen title="部屋詳細・編集" backTo="/" backLabel="ホームへ戻る">
-      <ScreenLink
-        href={{ pathname: '/rooms/[roomId]/furniture', params: { roomId } }}
-        label="家具配置・編集"
-      />
-    </PendingScreen>
+    <ScreenLayout title="部屋詳細・編集" align="top" keyboardShouldPersistTaps="handled">
+      {result === null && <Text className="text-text-secondary">部屋を読み込み中です。</Text>}
+      {result === 'failed' && <>
+        <Text accessibilityRole="alert" className="text-text-primary">部屋を読み込めませんでした。</Text>
+        <PrimaryButton label="再読み込み" onPress={reload} />
+      </>}
+      {result && result !== 'failed' && <>
+        <RoomSettingsForm room={result} onSaved={reload} />
+        {result.shape_vertices && <ScreenLink href={{ pathname: '/rooms/[roomId]/furniture', params: { roomId } }} label="家具配置・編集" />}
+      </>}
+      <ScreenLink href="/settings/rooms" label="部屋の管理へ" dismissTo />
+    </ScreenLayout>
   );
 }

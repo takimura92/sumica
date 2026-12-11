@@ -1,19 +1,21 @@
-import { useLocalSearchParams } from 'expo-router';
-import { useCallback, useRef, useState, type ComponentRef } from 'react';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Image, Platform, Pressable, Text, View } from 'react-native';
 import { GestureHandlerRootView, useNativeGesture } from 'react-native-gesture-handler';
 
+import { PrimaryButton } from '../../../components/PrimaryButton';
 import { ScreenLayout } from '../../../components/ScreenLayout';
 import { ScreenLink } from '../../../components/ScreenLink';
 import { FurniturePicker } from '../layout/FurniturePicker';
 import { furnitureCatalog, placeFurniture, type CatalogId, type FurniturePlacement } from '../layout/furniture-catalog';
-import { fitRoom, getRoomBounds, keepInsideRoom, toRoomPoint } from '../layout/layout-geometry';
+import { fitRoom, furnitureFitsOutline, getRoomBounds, keepInsideRoom, toRoomPoint } from '../layout/layout-geometry';
 import LayoutPreview from '../layout/LayoutPreview';
+import { roomContainsPoint, type RoomOpening, type RoomPoint } from '../layout/room-outline';
+import { loadRoom, saveFurnitureLayout, type RoomLayout } from '../room-data';
 
 const sampleRoom = {
   shape_vertices: [{ x: 0, y: 0 }, { x: 420, y: 0 }, { x: 420, y: 460 }, { x: 0, y: 460 }],
 };
-const bounds = getRoomBounds(sampleRoom.shape_vertices);
 const minimumScale = 0.5;
 const maximumScale = 2;
 
@@ -39,20 +41,47 @@ function EditorButton({ label, onPress, disabled = false, danger = false }: {
 }
 
 export function FurnitureLayoutScreen() {
+  const { roomId } = useLocalSearchParams<{ roomId: string }>();
   return (
     <GestureHandlerRootView>
-      <FurnitureLayoutEditor />
+      {roomId === 'demo'
+        ? <FurnitureLayoutEditor roomId={roomId} vertices={sampleRoom.shape_vertices} />
+        : <SavedRoomFurniture key={roomId} roomId={roomId} />}
     </GestureHandlerRootView>
   );
 }
 
-function FurnitureLayoutEditor() {
-  const { roomId } = useLocalSearchParams<{ roomId: string }>();
-  const [layout, setLayout] = useState(() => ({ appliedMove: 0, furniture: [
+function SavedRoomFurniture({ roomId }: { roomId: string }) {
+  const [room, setRoom] = useState<RoomLayout | 'failed' | null>(null);
+  useEffect(() => {
+    let active = true;
+    void loadRoom(roomId).then(result => { if (active) setRoom(result); }, () => { if (active) setRoom('failed'); });
+    return () => { active = false; };
+  }, [roomId]);
+  if (room && room !== 'failed' && room.shape_vertices) {
+    return <FurnitureLayoutEditor roomId={roomId} vertices={room.shape_vertices} openings={room.room_structures} room={room} />;
+  }
+  return (
+    <ScreenLayout title="家具配置・編集" align="top">
+      <Text className="text-text-primary">{room === null ? '間取りを読み込み中です。' : '間取りを表示できませんでした。'}</Text>
+      <ScreenLink href={{ pathname: '/rooms/[roomId]', params: { roomId } }} label="部屋詳細へ戻る" dismissTo />
+    </ScreenLayout>
+  );
+}
+
+function FurnitureLayoutEditor({ roomId, vertices, openings, room }: {
+  roomId: string;
+  vertices: RoomPoint[];
+  openings?: RoomOpening[];
+  room?: RoomLayout;
+}) {
+  const bounds = getRoomBounds(vertices);
+  const [feedback, setFeedback] = useState('');
+  const [layout, setLayout] = useState(() => ({ appliedMove: 0, furniture: roomId === 'demo' ? [
     placeFurniture('bed-0', 'bed', 78, 125),
     placeFurniture('desk-0', 'desk', 308, 68),
     placeFurniture('sofa-0', 'sofa', 254, 312),
-  ] }));
+  ] : room?.furniturePlacements ?? [] }));
   const { furniture, appliedMove } = layout;
   const nativeScrollGesture = useNativeGesture({});
   const scrollGesture = Platform.OS === 'web' ? undefined : nativeScrollGesture;
@@ -60,10 +89,14 @@ function FurnitureLayoutEditor() {
   const [showFurniturePicker, setShowFurniturePicker] = useState(false);
   const roomView = useRef<ComponentRef<typeof View>>(null);
   const nextId = useRef(0);
+  const saving = useRef(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
   const selected = furniture.find(item => item.id === selectedId);
   const scale = selected ? selected.width / furnitureCatalog[selected.catalog_id].width : 1;
 
   const moveFurniture = useCallback((id: string, x: number, y: number, sequence: number) => {
+    if (saving.current) return;
     setLayout(current => ({
       appliedMove: sequence,
       furniture: current.furniture.map(item => item.id === id ? { ...item, x, y } : item),
@@ -71,11 +104,19 @@ function FurnitureLayoutEditor() {
   }, []);
 
   function setFurniture(update: (items: FurniturePlacement[]) => FurniturePlacement[]) {
+    if (saving.current) return;
     setLayout(current => ({ ...current, furniture: update(current.furniture) }));
   }
 
   function changeSelected(update: (item: FurniturePlacement) => FurniturePlacement) {
-    setFurniture(items => items.map(item => item.id === selectedId ? keepInsideRoom(update(item), bounds) : item));
+    if (!selected) return;
+    const updated = keepInsideRoom(update(selected), bounds);
+    if (!furnitureFitsOutline(updated, vertices)) {
+      setFeedback('この位置では家具が壁に収まりません。位置を変えてからお試しください。');
+      return;
+    }
+    setFeedback('');
+    setFurniture(items => items.map(item => item.id === selected.id ? updated : item));
   }
 
   function resizeSelected(step: number) {
@@ -88,11 +129,42 @@ function FurnitureLayoutEditor() {
     });
   }
 
-  function addFurniture(catalogId: CatalogId, x = bounds.width / 2, y = bounds.depth / 2) {
-    const id = `${catalogId}-${++nextId.current}`;
-    const item = keepInsideRoom(placeFurniture(id, catalogId, x, y), bounds);
+  function addFurniture(catalogId: CatalogId, x?: number, y?: number) {
+    if (saving.current) return;
+    const id = `${catalogId}-${nextId.current + 1}`;
+    const item = keepInsideRoom(placeFurniture(id, catalogId, x ?? bounds.x + bounds.width / 2, y ?? bounds.y + bounds.depth / 2), bounds);
+    if (!furnitureFitsOutline(item, vertices) && x === undefined) {
+      const xs = vertices.flatMap(point => [point.x - item.width / 2, point.x + item.width / 2]);
+      const ys = vertices.flatMap(point => [point.y - item.depth / 2, point.y + item.depth / 2]);
+      const position = xs.flatMap(x => ys.map(y => ({ x, y }))).find(point => furnitureFitsOutline({ ...item, ...point }, vertices));
+      if (position) Object.assign(item, position);
+    }
+    if (!furnitureFitsOutline(item, vertices)) {
+      setFeedback('家具を置ける位置が見つかりませんでした。');
+      return;
+    }
+    nextId.current++;
+    setFeedback('');
     setFurniture(items => [...items, item]);
     setSelectedId(id);
+  }
+
+  async function savePlacement() {
+    if (!room || saving.current) return;
+    saving.current = true;
+    setIsSaving(true);
+    setSaveError('');
+    try {
+      await saveFurnitureLayout(room, furniture);
+      router.dismissTo('/');
+    } catch (error) {
+      setSaveError(typeof error === 'object' && error && 'code' in error && error.code === '40001'
+        ? '部屋または家具の配置が更新されています。画面を開き直してください。'
+        : '家具の配置を保存できませんでした。もう一度お試しください。');
+    } finally {
+      saving.current = false;
+      setIsSaving(false);
+    }
   }
 
   function dropFurniture(catalogId: CatalogId, windowX: number, windowY: number) {
@@ -100,17 +172,17 @@ function FurnitureLayoutEditor() {
       const viewport = fitRoom(bounds, width, height);
       if (viewport.scale <= 0) return;
       const point = toRoomPoint(windowX - left, windowY - top, viewport);
-      if (point.x < bounds.x || point.x > bounds.x + bounds.width ||
-          point.y < bounds.y || point.y > bounds.y + bounds.depth) return;
+      if (!roomContainsPoint(vertices, point)) return;
       addFurniture(catalogId, point.x, point.y);
     });
   }
 
   return (
     <ScreenLayout title="家具配置・編集" align="top" scrollGesture={scrollGesture}>
-      <View ref={roomView} collapsable={false} className="aspect-square w-full">
+      <View ref={roomView} collapsable={false} className="aspect-square w-full" pointerEvents={isSaving ? 'none' : 'auto'}>
         <LayoutPreview
-          vertices={sampleRoom.shape_vertices}
+          vertices={vertices}
+          openings={openings}
           furniture={furniture}
           appliedMove={appliedMove}
           scrollGesture={scrollGesture}
@@ -119,7 +191,8 @@ function FurnitureLayoutEditor() {
           onMove={moveFurniture}
         />
       </View>
-      <View className="z-10 items-start gap-2">
+      {!!feedback && <Text accessibilityRole="alert" className="text-text-primary">{feedback}</Text>}
+      <View className="z-10 items-start gap-2" pointerEvents={isSaving ? 'none' : 'auto'}>
         <Pressable
           accessibilityRole="button"
           accessibilityState={{ expanded: showFurniturePicker }}
@@ -135,7 +208,7 @@ function FurnitureLayoutEditor() {
         </Pressable>
         {showFurniturePicker && <FurniturePicker onAdd={addFurniture} onDrop={dropFurniture} scrollGesture={scrollGesture} />}
       </View>
-      <View className="gap-4 rounded-2xl border border-border bg-surface p-4">
+      <View className="gap-4 rounded-2xl border border-border bg-surface p-4" pointerEvents={isSaving ? 'none' : 'auto'}>
         <View className="flex-row flex-wrap items-center justify-between gap-2">
           <Text accessibilityRole="header" className="text-base font-semibold text-text-primary">
             {selected ? `${selected.name}を編集` : '家具を選択'}
@@ -176,10 +249,13 @@ function FurnitureLayoutEditor() {
             </View>
         )}
       </View>
+      {!!saveError && <Text accessibilityRole="alert" className="rounded-xl bg-danger-light p-3 text-text-primary">{saveError}</Text>}
+      {room && <PrimaryButton label={isSaving ? '保存中…' : '配置を保存'} disabled={isSaving} busy={isSaving} onPress={() => void savePlacement()} />}
       <ScreenLink
-        href={{ pathname: '/rooms/[roomId]', params: { roomId } }}
-        label="部屋詳細へ戻る"
+        href={roomId === 'demo' ? '/' : { pathname: '/rooms/[roomId]', params: { roomId } }}
+        label={roomId === 'demo' ? 'ホームへ戻る' : '部屋詳細へ戻る'}
         dismissTo
+        disabled={isSaving}
       />
     </ScreenLayout>
   );

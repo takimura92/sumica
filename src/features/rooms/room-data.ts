@@ -1,0 +1,78 @@
+import { supabase } from '../../lib/supabase';
+import { furnitureCatalog, type CatalogId, type FurniturePlacement } from './layout/furniture-catalog';
+import type { RoomOpening, RoomPoint } from './layout/room-outline';
+
+export type RoomSummary = { id: string; name: string; room_type: string };
+export type RoomLayout = RoomSummary & {
+  updated_at: string;
+  shape_vertices: RoomPoint[] | null;
+  floor_material: string | null;
+  room_structures: RoomOpening[];
+  isFurnitureConfigured: boolean;
+  furniturePlacements: FurniturePlacement[];
+};
+
+type SavedFurniture = Omit<FurniturePlacement, 'catalog_id'> & {
+  furniture_catalog: { furniture_type: string } | null;
+};
+
+function roomClient() {
+  if (!supabase) throw new Error('Supabase is unavailable');
+  return supabase;
+}
+
+export async function listRooms(): Promise<RoomSummary[]> {
+  const { data, error } = await roomClient().from('rooms').select('id,name,room_type').is('deleted_at', null).order('name');
+  if (error) throw error;
+  return data;
+}
+
+export async function loadRoom(id: string): Promise<RoomLayout> {
+  const { data, error } = await roomClient().from('rooms')
+    .select('id,name,room_type,updated_at,shape_vertices,floor_material,furniture_configured_at,room_structures(id,structure_type,x,y,width,depth,rotation),furniture(id,name,x,y,width,depth,rotation,furniture_catalog(furniture_type))')
+    .is('furniture.deleted_at', null).order('created_at', { referencedTable: 'furniture' })
+    .eq('id', id).is('deleted_at', null).single();
+  if (error) throw error;
+  const { furniture, furniture_configured_at, ...room } = data;
+  const furniturePlacements = (furniture as unknown as SavedFurniture[]).flatMap(({ furniture_catalog, ...item }) => {
+    const type = furniture_catalog?.furniture_type;
+    return type && Object.hasOwn(furnitureCatalog, type) ? [{ ...item, catalog_id: type as CatalogId }] : [];
+  });
+  return {
+    ...room,
+    isFurnitureConfigured: Boolean(furniture_configured_at) || furniture.length > 0,
+    furniturePlacements,
+    room_structures: room.room_structures.filter(item => item.structure_type === 'window' || item.structure_type === 'door'),
+  };
+}
+
+export async function saveFurnitureLayout(room: RoomLayout, placements: FurniturePlacement[]) {
+  const existing = new Set(room.furniturePlacements.map(item => item.id));
+  const { error } = await roomClient().rpc('save_furniture_layout', {
+    p_room_id: room.id,
+    p_updated_at: room.updated_at,
+    p_items: placements.map(item => ({ ...item, id: existing.has(item.id) ? item.id : null })),
+  });
+  if (error) throw error;
+}
+
+export async function saveRoom(room: RoomLayout | undefined, roomType: string, vertices: RoomPoint[] | null, openings: RoomOpening[], floorMaterial: string | null): Promise<string> {
+  let name = room?.name ?? roomType;
+  if (room?.room_type !== roomType) {
+    const rooms = await listRooms();
+    const taken = new Set(rooms.filter(item => item.id !== room?.id).map(item => item.name));
+    name = roomType;
+    for (let number = 2; taken.has(name); number++) name = `${roomType} ${number}`;
+  }
+  const { data, error } = await roomClient().rpc('save_room_layout', {
+    p_room_id: room?.id ?? null,
+    p_updated_at: room?.updated_at ?? null,
+    p_name: name,
+    p_room_type: roomType,
+    p_vertices: vertices,
+    p_openings: openings,
+    p_floor_material: floorMaterial,
+  });
+  if (error || typeof data !== 'string') throw error ?? new Error('Room save returned no ID');
+  return data;
+}

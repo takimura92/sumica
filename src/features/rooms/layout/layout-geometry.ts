@@ -53,3 +53,28 @@ export function keepInsideRoom(item: FurniturePlacement, bounds: Bounds): Furnit
     y: Math.min(bounds.y + bounds.depth - halfDepth, Math.max(bounds.y + halfDepth, item.y)),
   };
 }
+
+export function furnitureFitsOutline(item: FurniturePlacement, vertices: readonly Point[]) {
+  'worklet';
+  const sideways = item.rotation % 180 !== 0;
+  const halfWidth = (sideways ? item.depth : item.width) / 2;
+  const halfDepth = (sideways ? item.width : item.depth) / 2;
+  const epsilon = 0.000001;
+  const left = item.x - halfWidth + epsilon;
+  const right = item.x + halfWidth - epsilon;
+  const top = item.y - halfDepth + epsilon;
+  const bottom = item.y + halfDepth - epsilon;
+  let inside = false;
+
+  for (let i = 0; i < vertices.length; i++) {
+    const start = vertices[i];
+    const end = vertices[(i + 1) % vertices.length];
+    if (start.x === end.x) {
+      if (item.x < start.x && (start.y > item.y) !== (end.y > item.y)) inside = !inside;
+      if (start.x > left && start.x < right && Math.min(start.y, end.y) < bottom && Math.max(start.y, end.y) > top) return false;
+    } else if (start.y > top && start.y < bottom && Math.min(start.x, end.x) < right && Math.max(start.x, end.x) > left) {
+      return false;
+    }
+  }
+  return inside;
+}
