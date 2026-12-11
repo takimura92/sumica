@@ -312,8 +312,9 @@ erDiagram
 | `room_type` | `text` | ― | 不可 | 部屋の種類 |
 | `area_tatami` | `double precision` | 正の有限値 | 可 | 任意の畳数 |
 | `shape_vertices` | `jsonb` | ― | 可 | 時計回りの外周頂点 |
-| `floor_material` | `text` | ― | 可 | 床材。未設定時はNULL |
+| `floor_material` | `text` | ― | 可 | 床材。部屋の設定から任意に選択し、未設定時はNULL |
 | `layout_enabled` | `boolean` | DEFAULT `false` | 不可 | 2D間取りの表示可否 |
+| `furniture_configured_at` | `timestamptz` | ― | 可 | 家具配置を最後に確定した日時。家具が0件の確定も記録する |
 | `created_at` | `timestamptz` | DEFAULT `now()` | 不可 | 作成日時 |
 | `updated_at` | `timestamptz` | DEFAULT `now()` | 不可 | 最終更新日時。更新トリガーで設定 |
 | `deleted_at` | `timestamptz` | ― | 可 | 論理削除日時。未削除時はNULL |
@@ -340,6 +341,8 @@ erDiagram
 
 ユーザーが配置した家具。 `(id, room_id)` は複合UNIQUE。追加時にマスターの初期サイズをコピーし、配置編集ではIDを維持する。
 
+`save_furniture_layout` は部屋の更新日時を照合し、家具配置の追加・更新・論理削除と設定完了を同じトランザクションで確定する。削除した家具に紐づく清掃対象は無効化し、履歴は残す。
+
 | カラム名 | データ型 | 制約・初期値 | NULL許容 | メモ |
 | --- | --- | --- | --- | --- |
 | `id` | `uuid` | PK、DEFAULT `gen_random_uuid()` | 不可 | レコードの識別子 |
@@ -358,6 +361,10 @@ erDiagram
 ### `room_structures`
 
 窓・ドアなどの構造物。 壁の外周は部屋の頂点で管理する。
+
+手動の部屋設定では `structure_type` に `window` または `door` を使う。壁上の中心点と幅を保存し、水平の壁は `rotation = 0`、垂直の壁は `rotation = 90` とする。画面では外周から壁を特定する。
+
+`save_room_layout` は `rooms` と窓・ドアを1トランザクションで保存する。床材を受け取るオーバーロードは同じトランザクション内で `rooms.floor_material` も更新する。既存の構造物のIDを維持し、編集時は読み込み時の `rooms.updated_at` と照合する。実行権限は `authenticated` に付与し、呼び出し元の権限と既存の所有者RLSを適用する。
 
 | カラム名 | データ型 | 制約・初期値 | NULL許容 | メモ |
 | --- | --- | --- | --- | --- |
