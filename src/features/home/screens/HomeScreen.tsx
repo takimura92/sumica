@@ -18,18 +18,17 @@ type HomeAssessment = {
   risk_level: string;
   assessed_at: string;
   assessment_type: string;
-  risk_factors: { title: string }[];
+  risk_factors: { id: string; title: string; description: string; score_contribution: number | null }[];
 };
 
 async function loadAssessment(roomId: string, signal: AbortSignal): Promise<HomeAssessment | null> {
   if (!supabase) throw new Error('Supabase is not configured.');
 
   const { data, error } = await supabase.from('risk_assessments')
-    .select('risk_level,assessed_at,assessment_type,risk_factors(title)')
+    .select('risk_level,assessed_at,assessment_type,risk_factors(id,title,description,score_contribution)')
     .eq('room_id', roomId).eq('assessment_scope', 'room')
     .order('assessed_at', { ascending: false }).order('id').limit(1)
     .order('score_contribution', { referencedTable: 'risk_factors', ascending: false, nullsFirst: false })
-    .limit(1, { referencedTable: 'risk_factors' })
     .abortSignal(signal).maybeSingle();
   if (error) throw error;
   return data;
@@ -52,7 +51,7 @@ export function HomeScreen() {
   const insets = useSafeAreaInsets();
   const buttonTextColor = useCSSVariable('--color-text-on-primary');
   const [room, setRoom] = useState<RoomLayout | 'failed' | null>();
-  const [assessment, setAssessment] = useState<HomeAssessment | 'failed' | null>(null);
+  const [assessment, setAssessment] = useState<HomeAssessment | 'loading' | 'failed' | null>('loading');
   const request = useRef<AbortController | null>(null);
 
   const reload = useCallback(() => {
@@ -60,6 +59,7 @@ export function HomeScreen() {
     const controller = new AbortController();
     request.current = controller;
     const { signal } = controller;
+    setAssessment('loading');
 
     async function refresh() {
       try {
@@ -69,7 +69,6 @@ export function HomeScreen() {
         const layout = firstRoom ? await loadRoom(firstRoom.id) : null;
         if (signal.aborted) return;
         setRoom(layout);
-        setAssessment(null);
 
         if (layout) {
           try {
@@ -78,11 +77,13 @@ export function HomeScreen() {
           } catch {
             if (!signal.aborted) setAssessment('failed');
           }
+        } else {
+          setAssessment(null);
         }
       } catch {
         if (signal.aborted) return;
         setRoom('failed');
-        setAssessment(null);
+        setAssessment('failed');
       }
     }
 
@@ -95,15 +96,22 @@ export function HomeScreen() {
   }, [reload]));
 
   const savedRoom = room && room !== 'failed' ? room : null;
-  const latest = assessment === 'failed' ? null : assessment;
+  const latest = typeof assessment === 'object' ? assessment : null;
   const risk = latest && RISK_LABELS[latest.risk_level];
-  let assessmentLabel = '未評価';
-  if (assessment === 'failed') {
+  let assessmentLabel = room === null ? '部屋未登録' : '未評価';
+  if (assessment === 'loading') {
+    assessmentLabel = '評価を確認中';
+  } else if (assessment === 'failed') {
     assessmentLabel = '評価を取得できませんでした';
   } else if (latest) {
     assessmentLabel = latest.assessment_type === 'unavailable' || !risk ? '評価不能' : `ダニの繁殖しやすさ・${risk}`;
   }
-  const topFactor = latest?.risk_factors[0]?.title;
+  const topFactor = latest?.assessment_type === 'partial'
+    ? latest.risk_factors.find(factor => factor.score_contribution !== null)?.title
+    : latest?.risk_factors[0]?.title;
+  const unscoredFactors = latest?.assessment_type === 'partial'
+    ? latest.risk_factors.filter(factor => factor.score_contribution === null)
+    : [];
 
   return (
     <View className="flex-1 bg-background" style={{ paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }}>
@@ -111,7 +119,7 @@ export function HomeScreen() {
         <View className="mx-auto w-full max-w-[28rem] gap-3">
           <View className="flex-row flex-wrap items-center justify-between gap-x-2 rounded-xl border border-border bg-surface px-3 py-2">
             <View className="min-w-32 flex-1 gap-0.5">
-              <Text accessibilityRole="header" className="text-xs font-medium text-text-secondary">お部屋の衛生状態</Text>
+              <Text accessibilityRole="header" className="text-xs font-medium text-text-secondary">部屋の衛生状態</Text>
               <Text className="text-sm font-semibold text-text-primary">
                 {assessmentLabel}
               </Text>
@@ -121,7 +129,16 @@ export function HomeScreen() {
                 </Text>
               )}
             </View>
-            <HomeLink href={latest ? '/risk-assessment' : '/environment/input'} label={latest ? '評価を見る' : '環境情報を入力'} />
+            {latest && <HomeLink href="/risk-assessment" label="評価を見る" />}
+            {assessment === null && savedRoom && <HomeLink href="/environment/input" label="環境情報を入力" />}
+            {unscoredFactors.length > 0 && (
+              <View className="mt-2 w-full gap-1 border-t border-border pt-2">
+                <Text className="text-xs font-semibold text-text-primary">不足・未算出の要因</Text>
+                {unscoredFactors.map(({ id, title, description }) => (
+                  <Text key={id} className="text-xs text-text-secondary">{title}　{description}</Text>
+                ))}
+              </View>
+            )}
           </View>
 
           <View>
