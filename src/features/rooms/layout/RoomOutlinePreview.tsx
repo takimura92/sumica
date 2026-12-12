@@ -64,7 +64,7 @@ function WallHandle({ index, x, y, vertical, selected, onBegin, onMove, onFinish
   );
 }
 
-export function RoomOutlinePreview({ vertices, openings = [], furniture = [], selectedWall = -1, drag, onWallPress, onOpeningPress, onOpeningDrop, thumbnail = false }: {
+export function RoomOutlinePreview({ vertices, openings = [], furniture = [], selectedWall = -1, drag, onWallPress, onOpeningPress, onOpeningDrop, thumbnail = false, frameless = false }: {
   vertices: RoomPoint[];
   openings?: RoomOpening[];
   furniture?: FurniturePlacement[];
@@ -74,6 +74,7 @@ export function RoomOutlinePreview({ vertices, openings = [], furniture = [], se
   onOpeningPress?: (index: number) => void;
   onOpeningDrop?: (index: number, point: RoomPoint, tolerance: number) => void;
   thumbnail?: boolean;
+  frameless?: boolean;
 }) {
   const [width, setWidth] = useState(0);
   const [surface, windowColor, doorColor] = useCSSVariable(['--color-surface', '--color-primary-dark', '--color-text-primary']);
@@ -83,7 +84,9 @@ export function RoomOutlinePreview({ vertices, openings = [], furniture = [], se
   const editable = drag !== undefined;
   const frameSize = editable ? 111 : FRAME_SIZE;
   const padding = (FRAME_SIZE - frameSize) / 2;
-  const target = fitRoom(getRoomBounds(vertices), frameSize, frameSize);
+  const openingDrawings = roomOpeningDrawings(vertices, openings);
+  const previewPoints = frameless ? [...vertices, ...openingDrawings.flatMap(({ frameCorners }) => frameCorners)] : vertices;
+  const target = fitRoom(getRoomBounds(previewPoints), frameSize, frameSize, frameless ? 6 : 12);
   const [initialFrame] = useState(target);
   // Geometry uses a stable frame while the animated transform brings the whole plan back into view.
   const base = editable ? initialFrame : target;
@@ -140,7 +143,7 @@ export function RoomOutlinePreview({ vertices, openings = [], furniture = [], se
   }
 
   return (
-    <View className={thumbnail ? 'size-12' : 'aspect-square w-full overflow-hidden rounded-2xl border border-border bg-background'}
+    <View className={thumbnail ? 'size-12' : frameless ? 'aspect-square w-full overflow-hidden' : 'aspect-square w-full overflow-hidden rounded-2xl border border-border bg-background'}
       onLayout={thumbnail ? undefined : event => setWidth(event.nativeEvent.layout.width)}>
       <Animated.View className="absolute inset-0" style={editable ? motionStyle : undefined}>
         {ys.slice(0, -1).flatMap((y, row) => xs.slice(0, -1).map((x, column) => {
@@ -178,7 +181,7 @@ export function RoomOutlinePreview({ vertices, openings = [], furniture = [], se
         {openings.length > 0 && (
           <View className="absolute inset-0" pointerEvents="none">
             <Svg width="100%" height="100%" viewBox={`0 0 ${FRAME_SIZE} ${FRAME_SIZE}`}>
-              {roomOpeningDrawings(vertices, openings).map(({ opening, angle, mask, path }, index) => {
+              {openingDrawings.map(({ opening, angle, mask, path }, index) => {
                 const preview = openings[openingDraft?.index ?? -1] === opening ? openingDraft : null;
                 const { x, y } = preview?.point ?? opening;
                 return <G key={opening.id ?? index} opacity={preview ? 0.65 : 1} transform={`translate(${padding + base.offsetX} ${padding + base.offsetY}) scale(${base.scale}) translate(${x} ${y}) rotate(${angle * 180 / Math.PI})`}>
