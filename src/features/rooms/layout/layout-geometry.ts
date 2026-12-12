@@ -12,8 +12,8 @@ export function getRoomBounds(vertices: readonly Point[]): Bounds {
   return { x, y, width: Math.max(...xs) - x, depth: Math.max(...ys) - y };
 }
 
-export function fitRoom(bounds: Bounds, width: number, height: number): LayoutViewport {
-  const scale = Math.min((width - 24) / bounds.width, (height - 24) / bounds.depth);
+export function fitRoom(bounds: Bounds, width: number, height: number, padding = 12): LayoutViewport {
+  const scale = Math.min((width - 2 * padding) / bounds.width, (height - 2 * padding) / bounds.depth);
   return {
     scale,
     offsetX: (width - bounds.width * scale) / 2 - bounds.x * scale,
