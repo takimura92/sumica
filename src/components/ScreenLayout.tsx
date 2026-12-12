@@ -7,15 +7,17 @@ type ScreenLayoutProps = PropsWithChildren<{
   title: string;
   align?: 'center' | 'top';
   compact?: boolean;
+  keyboardShouldPersistTaps?: 'handled';
   scrollGesture?: NativeGesture;
 }>;
 
-export function ScreenLayout({ title, align = 'center', compact = false, children, scrollGesture }: ScreenLayoutProps) {
+export function ScreenLayout({ title, align = 'center', compact = false, children, keyboardShouldPersistTaps, scrollGesture }: ScreenLayoutProps) {
   const insets = useSafeAreaInsets();
 
   const content = (
     <ScrollView
       className="flex-1"
+      keyboardShouldPersistTaps={keyboardShouldPersistTaps}
       contentContainerClassName={align === 'top'
         ? compact ? 'grow px-4 py-5' : 'grow p-6 pt-10'
         : 'grow justify-center p-6'}

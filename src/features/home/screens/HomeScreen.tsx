@@ -8,8 +8,6 @@ export function HomeScreen() {
       <ScreenLink href={{ pathname: '/rooms/[roomId]/furniture', params: { roomId: 'demo' } }} label="2D間取りを試す" />
       <ScreenLink href="/environment/input" label="環境情報入力" />
       <ScreenLink href="/risk-assessment" label="リスク評価詳細" />
-      <ScreenLink href="/signin" label="ログイン" />
-      <ScreenLink href="/signup" label="新規登録" />
     </ScreenLayout>
   );
 }
