@@ -5,11 +5,12 @@ import { useCSSVariable } from 'uniwind';
 
 export const WEEKDAYS = ['月', '火', '水', '木', '金', '土', '日'];
 
-export function MaintenanceCalendar({ year, month, selectedDay, dayCounts, onSelect, onChangeMonth }: {
+export function MaintenanceCalendar({ year, month, selectedDay, dayCounts, showCounts = true, onSelect, onChangeMonth }: {
   year: number;
   month: number;
   selectedDay: number;
   dayCounts: ReadonlyMap<number, number>;
+  showCounts?: boolean;
   onSelect: (day: number) => void;
   onChangeMonth: (offset: number) => void;
 }) {
@@ -48,15 +49,24 @@ export function MaintenanceCalendar({ year, month, selectedDay, dayCounts, onSel
             const count = dayCounts.get(day) ?? 0;
             const isSelected = day === selectedDay;
             const isToday = year === today.getFullYear() && month === today.getMonth() && day === today.getDate();
+            const hasRecord = count > 0;
+            const hasDarkFill = isSelected && (showCounts || hasRecord);
+            const daySurface = hasDarkFill ? 'bg-primary-dark'
+              : !showCounts && hasRecord ? 'bg-primary-light'
+              : !showCounts && isSelected ? 'border border-border bg-background'
+              : showCounts && isToday ? 'border border-primary' : '';
+            const recordLabel = hasRecord ? (showCounts ? `、記録${count}件` : '、記録あり') : '';
             return (
               <Pressable key={column} accessibilityRole="button" accessibilityState={{ selected: isSelected }}
-                accessibilityLabel={`${month + 1}月${day}日${isToday ? '、今日' : ''}${count ? `、記録${count}件` : ''}`}
+                accessibilityLabel={`${month + 1}月${day}日${isToday ? '、今日' : ''}${recordLabel}`}
                 onPress={() => onSelect(day)}
-                className="min-h-11 flex-1 items-center justify-start active:bg-primary-light">
-                <View className={`min-h-7 min-w-7 items-center justify-center rounded-full px-1 ${isSelected ? 'bg-primary-dark' : isToday ? 'border border-primary' : ''}`}>
-                  <Text className={isSelected ? 'text-sm font-semibold text-text-on-primary' : 'text-sm text-text-primary'}>{day}</Text>
+                className={showCounts ? 'min-h-11 flex-1 items-center justify-start active:bg-primary-light'
+                  : 'min-h-11 flex-1 items-center justify-center active:bg-primary-light'}>
+                <View className={`min-h-7 min-w-7 items-center justify-center rounded-full px-1 ${daySurface}`}>
+                  <Text className={hasDarkFill ? 'text-sm font-semibold text-text-on-primary'
+                    : !showCounts && hasRecord ? 'text-sm font-semibold text-primary-dark' : 'text-sm text-text-primary'}>{day}</Text>
                 </View>
-                {count > 0 && (
+                {showCounts && hasRecord && (
                   <Text className="rounded-full bg-primary-light px-1 text-xs font-semibold text-primary-dark">
                     {count > 99 ? '99+' : count}
                   </Text>
@@ -66,10 +76,12 @@ export function MaintenanceCalendar({ year, month, selectedDay, dayCounts, onSel
           })}
         </View>
       ))}
-      <View className="flex-row items-center gap-2 px-2 pb-1">
-        <View className="size-2 rounded-full bg-primary" />
-        <Text className="text-xs text-text-secondary">数字はその日の記録件数</Text>
-      </View>
+      {showCounts && (
+        <View className="flex-row items-center gap-2 px-2 pb-1">
+          <View className="size-2 rounded-full bg-primary" />
+          <Text className="text-xs text-text-secondary">数字はその日の記録件数</Text>
+        </View>
+      )}
     </View>
   );
 }

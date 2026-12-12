@@ -1,4 +1,4 @@
-import { Link, useFocusEffect, type Href } from 'expo-router';
+import { Link, router, useFocusEffect, type Href } from 'expo-router';
 import ChevronRight from 'lucide-react-native/icons/chevron-right';
 import Plus from 'lucide-react-native/icons/plus';
 import { useCallback, useRef, useState } from 'react';
@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCSSVariable } from 'uniwind';
 
 import { supabase } from '../../../lib/supabase';
+import { fetchFurnitureTargetIds } from '../../cleaning/cleaning-targets';
 import { RoomOutlinePreview } from '../../rooms/layout/RoomOutlinePreview';
 import { listRooms, loadRoom, type RoomLayout } from '../../rooms/room-data';
 
@@ -52,6 +53,7 @@ export function HomeScreen() {
   const buttonTextColor = useCSSVariable('--color-text-on-primary');
   const [room, setRoom] = useState<RoomLayout | 'failed' | null>();
   const [assessment, setAssessment] = useState<HomeAssessment | 'loading' | 'failed' | null>('loading');
+  const [targetIds, setTargetIds] = useState<Map<string, string>>();
   const request = useRef<AbortController | null>(null);
 
   const reload = useCallback(() => {
@@ -71,6 +73,12 @@ export function HomeScreen() {
         setRoom(layout);
 
         if (layout) {
+          if (layout.furniturePlacements.length) {
+            void fetchFurnitureTargetIds(layout.id, signal).then(
+              ids => { if (!signal.aborted) setTargetIds(ids); },
+              () => { if (!signal.aborted) setTargetIds(new Map()); },
+            );
+          }
           try {
             const latest = await loadAssessment(layout.id, signal);
             if (!signal.aborted) setAssessment(latest);
@@ -173,6 +181,12 @@ export function HomeScreen() {
                       vertices={savedRoom.shape_vertices}
                       openings={savedRoom.room_structures}
                       furniture={savedRoom.furniturePlacements}
+                      onFurniturePress={targetIds && (furnitureId => {
+                        const targetId = targetIds.get(furnitureId);
+                        router.navigate(targetId
+                          ? { pathname: '/cleaning/[targetId]/record', params: { targetId, from: 'home' } }
+                          : { pathname: '/cleaning', params: { furnitureId } });
+                      })}
                     />
                   </View>
                 ) : (
@@ -195,9 +209,11 @@ export function HomeScreen() {
           <View className="flex-row flex-wrap items-center justify-between gap-x-2 rounded-xl border border-border bg-surface px-3 py-2">
             <View className="min-w-28 flex-1 gap-0.5">
               <Text accessibilityRole="header" className="text-sm font-semibold text-text-primary">今日の掃除</Text>
-              <Text className="text-xs text-text-secondary">掃除予定は準備中です</Text>
+              <Text className="text-xs text-text-secondary">
+                {savedRoom?.furniturePlacements.length ? '間取りの家具をタップして掃除を記録' : '掃除一覧から清掃の記録を確認'}
+              </Text>
             </View>
-            <HomeLink href="/cleaning" label="掃除一覧" />
+            <HomeLink href={{ pathname: '/cleaning', params: { furnitureId: '' } }} label="掃除一覧" />
           </View>
         </View>
       </ScrollView>

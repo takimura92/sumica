@@ -22,8 +22,9 @@ function roomClient() {
   return supabase;
 }
 
-export async function listRooms(): Promise<RoomSummary[]> {
-  const { data, error } = await roomClient().from('rooms').select('id,name,room_type').is('deleted_at', null).order('name');
+export async function listRooms(signal?: AbortSignal): Promise<RoomSummary[]> {
+  const query = roomClient().from('rooms').select('id,name,room_type').is('deleted_at', null).order('name').order('id');
+  const { data, error } = await (signal ? query.abortSignal(signal) : query);
   if (error) throw error;
   return data;
 }
