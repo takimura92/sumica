@@ -1,5 +1,4 @@
 import { Link, useFocusEffect, type Href } from 'expo-router';
-import Bell from 'lucide-react-native/icons/bell';
 import ChevronRight from 'lucide-react-native/icons/chevron-right';
 import Plus from 'lucide-react-native/icons/plus';
 import { useCallback, useRef, useState } from 'react';
@@ -12,7 +11,6 @@ import { RoomOutlinePreview } from '../../rooms/layout/RoomOutlinePreview';
 import { listRooms, loadRoom, type RoomLayout } from '../../rooms/room-data';
 
 const REGISTRATION_PREVIEW = require('../../../../assets/room-registration-preview.png');
-const SUMICA_LOGO = require('../../../../assets/sumica-logo.png');
 const RISK_LABELS: Record<string, string> = { low: '低い', medium: 'やや高い', high: '高い' };
 const ASSESSMENT_DATE = new Intl.DateTimeFormat('ja-JP', { month: 'long', day: 'numeric' });
 
@@ -52,7 +50,7 @@ function HomeLink({ href, label }: { href: Href; label: string }) {
 
 export function HomeScreen() {
   const insets = useSafeAreaInsets();
-  const [buttonTextColor, accentColor] = useCSSVariable(['--color-text-on-primary', '--color-primary-dark']);
+  const buttonTextColor = useCSSVariable('--color-text-on-primary');
   const [room, setRoom] = useState<RoomLayout | 'failed' | null>();
   const [assessment, setAssessment] = useState<HomeAssessment | 'failed' | null>(null);
   const request = useRef<AbortController | null>(null);
@@ -99,28 +97,23 @@ export function HomeScreen() {
   const savedRoom = room && room !== 'failed' ? room : null;
   const latest = assessment === 'failed' ? null : assessment;
   const risk = latest && RISK_LABELS[latest.risk_level];
+  let assessmentLabel = '未評価';
+  if (assessment === 'failed') {
+    assessmentLabel = '評価を取得できませんでした';
+  } else if (latest) {
+    assessmentLabel = latest.assessment_type === 'unavailable' || !risk ? '評価不能' : `ダニの繁殖しやすさ・${risk}`;
+  }
   const topFactor = latest?.risk_factors[0]?.title;
 
   return (
     <View className="flex-1 bg-background" style={{ paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }}>
       <ScrollView className="flex-1" bounces={false} contentContainerClassName="px-5 pb-3 pt-1">
         <View className="mx-auto w-full max-w-[28rem] gap-3">
-          <View className="min-h-12 flex-row items-center justify-between gap-3">
-            <View accessible accessibilityRole="header" accessibilityLabel="sumica" className="h-9 w-36 items-center justify-center overflow-hidden">
-              <Image accessible={false} source={SUMICA_LOGO} className="absolute size-[248px]" />
-            </View>
-            <Link href="/settings/notifications" asChild>
-              <Pressable accessibilityRole="link" accessibilityLabel="通知設定" className="size-11 items-center justify-center rounded-full active:bg-primary-light">
-                <Bell size={21} color={String(accentColor)} />
-              </Pressable>
-            </Link>
-          </View>
-
           <View className="flex-row flex-wrap items-center justify-between gap-x-2 rounded-xl border border-border bg-surface px-3 py-2">
             <View className="min-w-32 flex-1 gap-0.5">
               <Text accessibilityRole="header" className="text-xs font-medium text-text-secondary">お部屋の衛生状態</Text>
               <Text className="text-sm font-semibold text-text-primary">
-                {risk ? `ダニの繁殖しやすさ・${risk}` : assessment === 'failed' ? '評価を取得できませんでした' : '未評価'}
+                {assessmentLabel}
               </Text>
               {latest && (
                 <Text numberOfLines={1} className="text-xs text-text-secondary">

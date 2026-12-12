@@ -84,7 +84,9 @@ export function RoomOutlinePreview({ vertices, openings = [], furniture = [], se
   const editable = drag !== undefined;
   const frameSize = editable ? 111 : FRAME_SIZE;
   const padding = (FRAME_SIZE - frameSize) / 2;
-  const target = fitRoom(getRoomBounds(vertices), frameSize, frameSize, frameless ? 6 : 12);
+  const openingDrawings = roomOpeningDrawings(vertices, openings);
+  const previewPoints = frameless ? [...vertices, ...openingDrawings.flatMap(({ frameCorners }) => frameCorners)] : vertices;
+  const target = fitRoom(getRoomBounds(previewPoints), frameSize, frameSize, frameless ? 6 : 12);
   const [initialFrame] = useState(target);
   // Geometry uses a stable frame while the animated transform brings the whole plan back into view.
   const base = editable ? initialFrame : target;
@@ -179,7 +181,7 @@ export function RoomOutlinePreview({ vertices, openings = [], furniture = [], se
         {openings.length > 0 && (
           <View className="absolute inset-0" pointerEvents="none">
             <Svg width="100%" height="100%" viewBox={`0 0 ${FRAME_SIZE} ${FRAME_SIZE}`}>
-              {roomOpeningDrawings(vertices, openings).map(({ opening, angle, mask, path }, index) => {
+              {openingDrawings.map(({ opening, angle, mask, path }, index) => {
                 const preview = openings[openingDraft?.index ?? -1] === opening ? openingDraft : null;
                 const { x, y } = preview?.point ?? opening;
                 return <G key={opening.id ?? index} opacity={preview ? 0.65 : 1} transform={`translate(${padding + base.offsetX} ${padding + base.offsetY}) scale(${base.scale}) translate(${x} ${y}) rotate(${angle * 180 / Math.PI})`}>
