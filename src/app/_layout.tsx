@@ -2,13 +2,16 @@ import '../../global.css';
 
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { Text } from 'react-native';
+import { Text, View } from 'react-native';
+import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AppHeader } from '../components/AppHeader';
 import { ScreenLayout } from '../components/ScreenLayout';
 import { AuthProvider, useAuth } from '../features/auth/AuthProvider';
 
 function RootNavigator() {
   const { session, isLoading } = useAuth();
+  const insets = useSafeAreaInsets();
 
   if (isLoading) {
     return (
@@ -21,30 +24,35 @@ function RootNavigator() {
   }
 
   return (
-    <Stack screenOptions={{ headerShown: false }}>
-      <Stack.Protected guard={!session} redirectTo="(tabs)">
-        <Stack.Screen name="(auth)/signin" />
-        <Stack.Screen name="(auth)/signup" />
-      </Stack.Protected>
-      <Stack.Protected guard={!!session} redirectTo="(auth)/signin">
-        <Stack.Screen name="(tabs)" />
-        <Stack.Screen name="cleaning/history" />
-        <Stack.Screen name="cleaning/[targetId]/index" />
-        <Stack.Screen name="cleaning/[targetId]/record" />
-        <Stack.Screen name="environment/input" />
-        <Stack.Screen name="risk-assessment/index" />
-        <Stack.Screen name="risk-assessment/priorities" />
-        <Stack.Screen name="rooms/new" />
-        <Stack.Screen name="rooms/templates" />
-        <Stack.Screen name="rooms/[roomId]/index" />
-        <Stack.Screen name="rooms/[roomId]/furniture" />
-        <Stack.Screen name="settings/[section]" />
-        <Stack.Screen name="settings/account" />
-        <Stack.Screen name="settings/notifications" />
-        <Stack.Screen name="settings/region" />
-        <Stack.Screen name="settings/signout" />
-      </Stack.Protected>
-    </Stack>
+    <View className="flex-1 bg-background">
+      {!!session && <AppHeader />}
+      <SafeAreaInsetsContext.Provider value={session ? { ...insets, top: 0 } : insets}>
+        <Stack screenOptions={{ headerShown: false }}>
+          <Stack.Protected guard={!session} redirectTo="(tabs)">
+            <Stack.Screen name="(auth)/signin" />
+            <Stack.Screen name="(auth)/signup" />
+          </Stack.Protected>
+          <Stack.Protected guard={!!session} redirectTo="(auth)/signin">
+            <Stack.Screen name="(tabs)" />
+            <Stack.Screen name="cleaning/history" />
+            <Stack.Screen name="cleaning/[targetId]/index" />
+            <Stack.Screen name="cleaning/[targetId]/record" />
+            <Stack.Screen name="environment/input" />
+            <Stack.Screen name="risk-assessment/index" />
+            <Stack.Screen name="risk-assessment/priorities" />
+            <Stack.Screen name="rooms/new" />
+            <Stack.Screen name="rooms/templates" />
+            <Stack.Screen name="rooms/[roomId]/index" />
+            <Stack.Screen name="rooms/[roomId]/furniture" />
+            <Stack.Screen name="settings/[section]" />
+            <Stack.Screen name="settings/account" />
+            <Stack.Screen name="settings/notifications" />
+            <Stack.Screen name="settings/region" />
+            <Stack.Screen name="settings/signout" />
+          </Stack.Protected>
+        </Stack>
+      </SafeAreaInsetsContext.Provider>
+    </View>
   );
 }
 
