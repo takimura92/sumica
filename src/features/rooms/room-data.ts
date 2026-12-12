@@ -10,6 +10,7 @@ export type RoomLayout = RoomSummary & {
   room_structures: RoomOpening[];
   isFurnitureConfigured: boolean;
   furniturePlacements: FurniturePlacement[];
+  existingFurniture: Omit<FurniturePlacement, 'catalog_id'>[];
 };
 
 type SavedFurniture = Omit<FurniturePlacement, 'catalog_id'> & {
@@ -34,7 +35,8 @@ export async function loadRoom(id: string): Promise<RoomLayout> {
     .eq('id', id).is('deleted_at', null).single();
   if (error) throw error;
   const { furniture, furniture_configured_at, ...room } = data;
-  const furniturePlacements = (furniture as unknown as SavedFurniture[]).flatMap(({ furniture_catalog, ...item }) => {
+  const savedFurniture = furniture as unknown as SavedFurniture[];
+  const furniturePlacements = savedFurniture.flatMap(({ furniture_catalog, ...item }) => {
     const type = furniture_catalog?.furniture_type;
     return type && Object.hasOwn(furnitureCatalog, type) ? [{ ...item, catalog_id: type as CatalogId }] : [];
   });
@@ -42,6 +44,7 @@ export async function loadRoom(id: string): Promise<RoomLayout> {
     ...room,
     isFurnitureConfigured: Boolean(furniture_configured_at) || furniture.length > 0,
     furniturePlacements,
+    existingFurniture: savedFurniture,
     room_structures: room.room_structures.filter(item => item.structure_type === 'window' || item.structure_type === 'door'),
   };
 }

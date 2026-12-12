@@ -54,7 +54,7 @@ export function keepInsideRoom(item: FurniturePlacement, bounds: Bounds): Furnit
   };
 }
 
-export function furnitureFitsOutline(item: FurniturePlacement, vertices: readonly Point[]) {
+export function furnitureFitsOutline(item: Pick<FurniturePlacement, 'x' | 'y' | 'width' | 'depth' | 'rotation'>, vertices: readonly Point[]) {
   'worklet';
   const sideways = item.rotation % 180 !== 0;
   const halfWidth = (sideways ? item.depth : item.width) / 2;

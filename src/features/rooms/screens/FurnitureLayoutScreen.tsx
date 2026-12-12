@@ -132,25 +132,26 @@ function FurnitureLayoutEditor({ roomId, vertices, openings, room }: {
   function addFurniture(catalogId: CatalogId, x?: number, y?: number) {
     if (saving.current) return;
     const id = `${catalogId}-${nextId.current + 1}`;
-    const item = keepInsideRoom(placeFurniture(id, catalogId, x ?? bounds.x + bounds.width / 2, y ?? bounds.y + bounds.depth / 2), bounds);
-    if (!furnitureFitsOutline(item, vertices) && x === undefined) {
-      const xs = vertices.flatMap(point => [point.x - item.width / 2, point.x + item.width / 2]);
-      const ys = vertices.flatMap(point => [point.y - item.depth / 2, point.y + item.depth / 2]);
-      const position = xs.flatMap(x => ys.map(y => ({ x, y }))).find(point => furnitureFitsOutline({ ...item, ...point }, vertices));
-      if (position) Object.assign(item, position);
-    }
-    if (!furnitureFitsOutline(item, vertices)) {
+    const initial = placeFurniture(id, catalogId, x ?? bounds.x + bounds.width / 2, y ?? bounds.y + bounds.depth / 2);
+    const placement = findFurniturePlacement(initial, vertices, bounds, x === undefined);
+    if (!placement) {
       setFeedback('家具を置ける位置が見つかりませんでした。');
       return;
     }
     nextId.current++;
     setFeedback('');
-    setFurniture(items => [...items, item]);
+    setFurniture(items => [...items, placement]);
     setSelectedId(id);
   }
 
   async function savePlacement() {
     if (!room || saving.current) return;
+    const outside = furniture.find(item => !furnitureFitsOutline(item, vertices));
+    if (outside) {
+      setSelectedId(outside.id);
+      setSaveError(`「${outside.name}」が間取りに収まりません。移動または縮小してから保存してください。`);
+      return;
+    }
     saving.current = true;
     setIsSaving(true);
     setSaveError('');
@@ -259,4 +260,27 @@ function FurnitureLayoutEditor({ roomId, vertices, openings, room }: {
       />
     </ScreenLayout>
   );
+}
+
+function findFurniturePlacement(
+  initial: FurniturePlacement,
+  vertices: RoomPoint[],
+  bounds: ReturnType<typeof getRoomBounds>,
+  searchRoom: boolean,
+) {
+  for (let tenths = 10; tenths >= minimumScale * 10; tenths--) {
+    const scale = tenths / 10;
+    const item = keepInsideRoom({ ...initial, width: initial.width * scale, depth: initial.depth * scale }, bounds);
+    if (furnitureFitsOutline(item, vertices)) return item;
+    if (!searchRoom) continue;
+
+    const xs = new Set(vertices.flatMap(point => [point.x - item.width / 2, point.x + item.width / 2]));
+    const ys = new Set(vertices.flatMap(point => [point.y - item.depth / 2, point.y + item.depth / 2]));
+    for (const x of xs) {
+      for (const y of ys) {
+        const candidate = { ...item, x, y };
+        if (furnitureFitsOutline(candidate, vertices)) return candidate;
+      }
+    }
+  }
 }

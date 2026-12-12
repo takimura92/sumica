@@ -1,9 +1,10 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { Platform, Pressable, View, type DimensionValue } from 'react-native';
+import { Image, Platform, Pressable, View, type DimensionValue } from 'react-native';
 import Animated, { cancelAnimation, Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import Svg, { G, Path } from 'react-native-svg';
 import { useCSSVariable } from 'uniwind';
 
+import { furnitureCatalog, type FurniturePlacement } from './furniture-catalog';
 import { fitRoom, getRoomBounds } from './layout-geometry';
 import { OpeningDragHandle } from './OpeningDragHandle';
 import { roomOpeningDrawings } from './opening-drawing';
@@ -63,9 +64,10 @@ function WallHandle({ index, x, y, vertical, selected, onBegin, onMove, onFinish
   );
 }
 
-export function RoomOutlinePreview({ vertices, openings = [], selectedWall = -1, drag, onWallPress, onOpeningPress, onOpeningDrop, thumbnail = false }: {
+export function RoomOutlinePreview({ vertices, openings = [], furniture = [], selectedWall = -1, drag, onWallPress, onOpeningPress, onOpeningDrop, thumbnail = false }: {
   vertices: RoomPoint[];
   openings?: RoomOpening[];
+  furniture?: FurniturePlacement[];
   selectedWall?: number;
   drag?: WallDrag;
   onWallPress?: (index: number, position: number) => void;
@@ -147,6 +149,21 @@ export function RoomOutlinePreview({ vertices, openings = [], selectedWall = -1,
           if (!roomContainsPoint(vertices, { x: x + width / 2, y: y + depth / 2 })) return null;
           return <View key={`${row}-${column}`} className={thumbnail ? 'absolute bg-primary-light' : 'absolute bg-surface'} style={{ left: xPosition(x), top: yPosition(y), width: distance(width), height: distance(depth) }} />;
         }))}
+        {furniture.length > 0 && (
+          <View className="absolute inset-0" pointerEvents="none">
+            {furniture.map(item => (
+              <Image key={item.id} accessible accessibilityLabel={item.name}
+                source={furnitureCatalog[item.catalog_id].image} resizeMode="stretch" className="absolute"
+                style={{
+                  left: xPosition(item.x - item.width / 2),
+                  top: yPosition(item.y - item.depth / 2),
+                  width: distance(item.width),
+                  height: distance(item.depth),
+                  transform: [{ rotate: `${item.rotation}deg` }],
+                }} />
+            ))}
+          </View>
+        )}
         {roomWalls(vertices).map(({ start, end, length }, index) => {
           const vertical = start.x === end.x;
           const highlighted = selectedWall === index || !!onWallPress;

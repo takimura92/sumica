@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
 
 import { PrimaryButton } from '../../../components/PrimaryButton';
+import { furnitureFitsOutline } from '../layout/layout-geometry';
 import { RoomOutlinePreview } from '../layout/RoomOutlinePreview';
 import { RoomOutlineEditor } from '../layout/RoomOutlineEditor';
 import { DEFAULT_ROOM_OUTLINE } from '../layout/room-shape-presets';
@@ -30,7 +31,11 @@ function Choice({ label, selected = false, danger = false, onPress }: { label: s
   );
 }
 
-export function RoomSettingsForm({ room, onSaved }: { room?: RoomLayout; onSaved?: () => void }) {
+export function RoomSettingsForm({ room, onSaved, onSavingChange }: {
+  room?: RoomLayout;
+  onSaved?: () => void;
+  onSavingChange?: (saving: boolean) => void;
+}) {
   const [roomType, setRoomType] = useState(room?.room_type ?? '');
   const [floorMaterial, setFloorMaterial] = useState(room ? room.floor_material ?? '' : 'フローリング');
   const [openDropdown, setOpenDropdown] = useState<'type' | 'floor' | null>(null);
@@ -152,8 +157,14 @@ export function RoomSettingsForm({ room, onSaved }: { room?: RoomLayout; onSaved
       setFeedback('開閉範囲が収まらないドアがあります。幅か位置を調整してから保存してください。');
       return;
     }
+    const outside = vertices && room?.existingFurniture.find(item => !furnitureFitsOutline(item, vertices));
+    if (outside) {
+      setFeedback(`「${outside.name}」が新しい間取りに収まりません。「家具配置・編集」で移動または縮小してから、間取りを編集し直してください。`);
+      return;
+    }
     busy.current = true;
     setSaving(true);
+    onSavingChange?.(true);
     setFeedback('');
     try {
       const id = await saveRoom(room, roomType, vertices, openings, floorMaterial || null);
@@ -175,6 +186,7 @@ export function RoomSettingsForm({ room, onSaved }: { room?: RoomLayout; onSaved
     } finally {
       busy.current = false;
       setSaving(false);
+      onSavingChange?.(false);
     }
   }
 
@@ -200,6 +212,8 @@ export function RoomSettingsForm({ room, onSaved }: { room?: RoomLayout; onSaved
         {editingOutline ? (
           <RoomOutlineEditor
             initialOutline={{ vertices: vertices ?? DEFAULT_ROOM_OUTLINE, openings, wall: wallIndex }}
+            furniture={room?.furniturePlacements}
+            existingFurniture={room?.existingFurniture}
             onApply={outline => {
               setVertices(outline.vertices);
               setOpenings(outline.openings);
@@ -215,7 +229,8 @@ export function RoomSettingsForm({ room, onSaved }: { room?: RoomLayout; onSaved
           <>
             {vertices && (
               <>
-                <RoomOutlinePreview vertices={vertices} openings={openings} selectedWall={placement ? -1 : wallIndex}
+                <RoomOutlinePreview vertices={vertices} openings={openings} furniture={room?.furniturePlacements}
+                  selectedWall={placement ? -1 : wallIndex}
                   onWallPress={placement ? placeOnWall : undefined} onOpeningPress={editOpening} onOpeningDrop={dropOpening} />
                 {!placement && openings.length > 0 && <Text className="text-sm text-text-secondary">窓・ドアは長押しして移動できます。</Text>}
                 <View className="flex-row flex-wrap gap-2">

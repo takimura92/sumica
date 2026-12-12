@@ -1,8 +1,9 @@
 import { useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
+import type { FurniturePlacement } from './furniture-catalog';
 import { RoomOutlinePreview } from './RoomOutlinePreview';
-import { getRoomBounds } from './layout-geometry';
+import { furnitureFitsOutline, getRoomBounds } from './layout-geometry';
 import { doorSwingFits, locateOpening, moveRoomWall, roomWalls, type RoomOpening, type RoomPoint } from './room-outline';
 import { ROOM_SHAPE_PRESETS } from './room-shape-presets';
 
@@ -10,8 +11,10 @@ type Outline = { vertices: RoomPoint[]; openings: RoomOpening[]; wall: number };
 type ShapePreset = typeof ROOM_SHAPE_PRESETS[number];
 type Draft = Outline & { presetId?: ShapePreset['id'] };
 
-export function RoomOutlineEditor({ initialOutline, onApply, onCancel }: {
+export function RoomOutlineEditor({ initialOutline, furniture = [], existingFurniture = furniture, onApply, onCancel }: {
   initialOutline: Outline;
+  furniture?: FurniturePlacement[];
+  existingFurniture?: Omit<FurniturePlacement, 'catalog_id'>[];
   onApply: (outline: Outline) => void;
   onCancel: () => void;
 }) {
@@ -29,6 +32,9 @@ export function RoomOutlineEditor({ initialOutline, onApply, onCancel }: {
     return wallIndex >= 0 && (opening.structure_type !== 'door' || doorSwingFits(walls, wallIndex, opening));
   });
   const removedCount = outline.openings.length - attachedOpenings.length;
+  const outsideFurniture = existingFurniture.filter(item => !furnitureFitsOutline(item, outline.vertices));
+  const outsideIds = new Set(outsideFurniture.map(item => item.id));
+  const visibleFurniture = furniture.filter(item => !outsideIds.has(item.id));
 
   function beginDrag(index: number) {
     const start = { ...outline, wall: index };
@@ -103,13 +109,19 @@ export function RoomOutlineEditor({ initialOutline, onApply, onCancel }: {
         })}
       </View>
       <Text className="text-sm text-text-secondary">形を選び、プレビューの壁のハンドルをドラッグして調整します。</Text>
-      <RoomOutlinePreview vertices={outline.vertices} openings={attachedOpenings} selectedWall={outline.wall}
+      <RoomOutlinePreview vertices={outline.vertices} openings={attachedOpenings} furniture={visibleFurniture} selectedWall={outline.wall}
         drag={{ onStart: beginDrag, onMove: moveDrag, onEnd: endDrag }} />
+      {outsideFurniture.length > 0 && (
+        <Text accessibilityRole="alert" className="rounded-xl bg-danger-light p-3 text-sm text-text-primary">
+          {outsideFurniture[0].name}{outsideFurniture.length > 1 ? `ほか${outsideFurniture.length - 1}件` : ''}がこの形に収まりません。壁を調整するか、キャンセルして「家具配置・編集」で移動・縮小してください。
+        </Text>
+      )}
       {removedCount > 0 && (
         <Text accessibilityRole="alert" className="text-sm text-text-primary">新しい外周に収まらない窓・ドアが{removedCount}件あります。</Text>
       )}
       <View className="flex-row flex-wrap gap-2">
         <OutlineAction label={removedCount > 0 ? '外れた窓・ドアを除いて反映' : '形を反映'}
+          disabled={outsideFurniture.length > 0}
           onPress={() => onApply({ ...outline, openings: attachedOpenings })} />
         <OutlineAction label="元に戻す" onPress={undo} disabled={history.length === 0} />
         <OutlineAction label="キャンセル" onPress={onCancel} />
