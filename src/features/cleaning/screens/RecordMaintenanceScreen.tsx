@@ -13,15 +13,21 @@ import { useRecordMaintenance } from '../useRecordMaintenance';
 
 const ACTIVITIES: ActivityType[] = ['cleaning', 'washing', 'drying'];
 
-function MaintenanceForm({ target }: { target: CleaningTarget }) {
+function MaintenanceForm({ target, draftNote, onChangeNote, onSave }: {
+  target: CleaningTarget;
+  draftNote?: string;
+  onChangeNote: (note: string) => void;
+  onSave: () => void;
+}) {
   const existing = target.today_logs[0];
   const [activity, setActivity] = useState(existing?.activity_type ?? target.default_activity_type);
-  const [draftNote, setDraftNote] = useState<string>();
   const note = draftNote ?? existing?.note ?? '';
   const { state, save } = useRecordMaintenance(target.id, existing);
   const isSaving = state.status === 'saving';
-  const hasConflictingActivity = !!existing && activity !== existing.activity_type
-    && target.today_logs.some(entry => entry.activity_type === activity);
+
+  async function saveRecord() {
+    if (await save(activity, draftNote)) onSave();
+  }
 
   return (
     <>
@@ -61,26 +67,25 @@ function MaintenanceForm({ target }: { target: CleaningTarget }) {
               multiline
               maxLength={MAINTENANCE_NOTE_MAX_LENGTH}
               value={note}
-              onChangeText={setDraftNote}
+              onChangeText={onChangeNote}
             />
             {state.status === 'error' && (
               <Text accessibilityLiveRegion="polite" className="text-text-primary">
                 記録を保存できませんでした。もう一度お試しください。
               </Text>
             )}
-            {(state.status === 'conflict' || hasConflictingActivity) && (
+            {state.status === 'conflict' && (
               <Text accessibilityLiveRegion="polite" className="text-text-primary">
-                {state.status === 'conflict' ? '今日の記録が変更されました。画面を開き直してください。'
-                  : `今日の${ACTIVITY_LABELS[activity]}は別の記録に保存されています。`}
+                今日の記録が変更されました。画面を開き直してください。
               </Text>
             )}
             <PrimaryButton
               label={existing ? '変更を保存' : '記録'}
               compact
-              disabled={isSaving || state.status === 'conflict' || hasConflictingActivity
+              disabled={isSaving || state.status === 'conflict'
                 || (!!existing && activity === existing.activity_type && note === (existing.note ?? ''))}
               busy={isSaving}
-              onPress={() => void save(activity, draftNote)}
+              onPress={() => void saveRecord()}
             />
           </>
         )}
@@ -91,15 +96,26 @@ function MaintenanceForm({ target }: { target: CleaningTarget }) {
   );
 }
 
+function TargetMaintenanceForm({ targetId }: { targetId: string }) {
+  const [draftNote, setDraftNote] = useState<string>();
+
+  return (
+    <CleaningTargetsContent targetId={targetId}>
+      {([target]) => (
+        <MaintenanceForm target={target} draftNote={draftNote}
+          onChangeNote={setDraftNote} onSave={() => setDraftNote(undefined)} />
+      )}
+    </CleaningTargetsContent>
+  );
+}
+
 export function RecordMaintenanceScreen() {
   const { targetId, from } = useLocalSearchParams<{ targetId: string; from?: string }>();
   const fromList = from === 'list';
 
   return (
     <ScreenLayout title="掃除・洗濯記録" align="top" compact keyboardShouldPersistTaps="handled">
-      <CleaningTargetsContent key={targetId} targetId={targetId}>
-        {([target]) => <MaintenanceForm target={target} />}
-      </CleaningTargetsContent>
+      <TargetMaintenanceForm key={targetId} targetId={targetId} />
       <ScreenLink
         href={from === 'home' ? '/' : fromList ? '/cleaning' : { pathname: '/cleaning/[targetId]', params: { targetId } }}
         label={from === 'home' ? 'ホームへ戻る' : fromList ? '掃除一覧へ戻る' : '清掃対象詳細へ戻る'}

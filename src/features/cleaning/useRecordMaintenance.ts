@@ -10,7 +10,7 @@ export function useRecordMaintenance(targetId: string, existing?: MaintenanceEnt
   const isSaving = useRef(false);
 
   async function save(activityType: ActivityType, note?: string) {
-    if (isSaving.current) return;
+    if (isSaving.current) return false;
     isSaving.current = true;
     setState({ status: 'saving' });
     try {
@@ -18,8 +18,10 @@ export function useRecordMaintenance(targetId: string, existing?: MaintenanceEnt
         ? await updateMaintenance(existing, activityType, note)
         : (await recordMaintenance(targetId, activityType, note)).created;
       setState({ status: saved ? 'saved' : 'conflict' });
+      return saved;
     } catch {
       setState({ status: 'error' });
+      return false;
     } finally {
       isSaving.current = false;
     }

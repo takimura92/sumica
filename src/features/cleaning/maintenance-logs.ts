@@ -43,9 +43,11 @@ export async function recordMaintenance(targetId: string, activityType: Activity
   if (data.created) return { ...data, note: savedNote };
 
   const { data: current, error: noteError } = await supabase.from('maintenance_logs')
-    .select('note').eq('id', data.id).single();
+    .select('id,activity_type,performed_at,note').eq('id', data.id).single()
+    .overrideTypes<MaintenanceEntry, { merge: false }>();
   if (noteError) throw noteError;
-  return { ...data, note: current.note as string | null };
+  if (!current) throw new Error('Maintenance record was not returned.');
+  return { ...current, created: false };
 }
 
 export async function updateMaintenance(entry: MaintenanceEntry, activityType: ActivityType, note?: string) {

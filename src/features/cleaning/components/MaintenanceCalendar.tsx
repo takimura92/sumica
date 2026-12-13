@@ -54,7 +54,7 @@ export function MaintenanceCalendar({ year, month, selectedDay, dayCounts, showC
             const daySurface = hasDarkFill ? 'bg-primary-dark'
               : !showCounts && hasRecord ? 'bg-primary-light'
               : !showCounts && isSelected ? 'border border-border bg-background'
-              : showCounts && isToday ? 'border border-primary' : '';
+              : isToday ? 'border border-primary' : '';
             const recordLabel = hasRecord ? (showCounts ? `、記録${count}件` : '、記録あり') : '';
             return (
               <Pressable key={column} accessibilityRole="button" accessibilityState={{ selected: isSelected }}

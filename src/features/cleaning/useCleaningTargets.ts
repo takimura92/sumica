@@ -39,13 +39,13 @@ export function useCleaningTargets(targetId?: string) {
         scheduleMidnightRefresh();
       }, Math.max(1, delay));
     }
-    if (!targetId) scheduleMidnightRefresh();
+    scheduleMidnightRefresh();
     return () => {
       clearTimeout(midnightTimer);
       activeRequest.current?.abort();
       activeRequest.current = null;
     };
-  }, [loadTargets, targetId]));
+  }, [loadTargets]));
 
   return { state, retry: loadTargets };
 }
