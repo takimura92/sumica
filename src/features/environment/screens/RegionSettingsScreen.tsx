@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
+import { Pressable, Text, TextInput, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
+import { LoadingSpinner } from '../../../components/LoadingSpinner';
+import { PrimaryButton } from '../../../components/PrimaryButton';
 import { ScreenLayout } from '../../../components/ScreenLayout';
 import { ScreenLink } from '../../../components/ScreenLink';
 import { useAuth } from '../../auth/AuthProvider';
@@ -22,7 +24,6 @@ function regionDisplayName(region: Region): string {
 export function RegionSettingsScreen() {
   const { session, isLoading: isAuthLoading } = useAuth();
   const userId = session?.user.id;
-  const loadingColor = useCSSVariable('--color-text-disabled');
   const placeholderColor = useCSSVariable('--color-text-secondary');
   const [prefecture, setPrefecture] = useState('');
   const [municipality, setMunicipality] = useState('');
@@ -163,7 +164,7 @@ export function RegionSettingsScreen() {
 
   return <ScreenLayout title="地域設定">
     <Text className="text-center text-base text-text-primary">都道府県と市区町村を入力して、屋外の気象情報を確認できます。</Text>
-    {isAuthLoading || (session && !isReady) ? <Text className="text-base text-text-secondary">保存済みの地域を読み込み中...</Text> : null}
+    {isAuthLoading || (session && !isReady) ? <LoadingSpinner label="保存済みの地域を読み込んでいます" /> : null}
     {!isAuthLoading && !session ? <Text accessibilityRole="alert" className="text-base text-text-primary">地域設定にはログインが必要です。</Text> : null}
     {isReady && loadError ? <Text accessibilityRole="alert" className="rounded-xl bg-danger-light p-3 text-base text-text-primary">{loadError}</Text> : null}
     {isReady ? <>
@@ -171,7 +172,7 @@ export function RegionSettingsScreen() {
       <TextInput accessibilityLabel="都道府県" value={prefecture} onChangeText={changePrefecture} onBlur={handleLookup} placeholder="例：北海道" placeholderTextColor={placeholderColor} autoComplete="off" autoCorrect={false} editable={!isSaving} maxLength={30} className="min-h-14 rounded-xl border border-border bg-surface px-4 text-base text-text-primary" />
       <Text className="text-base font-medium text-text-primary">市区町村</Text>
       <TextInput accessibilityLabel="市区町村" value={municipality} onChangeText={changeMunicipality} onBlur={handleLookup} placeholder="例：札幌市中央区" placeholderTextColor={placeholderColor} autoComplete="off" autoCorrect={false} editable={!isSaving} maxLength={60} returnKeyType="done" className="min-h-14 rounded-xl border border-border bg-surface px-4 text-base text-text-primary" />
-      {isLookingUp ? <Text accessibilityLiveRegion="polite" className="text-sm text-text-secondary">入力した地域を確認中...</Text> : null}
+      {isLookingUp ? <LoadingSpinner label="入力した地域を確認しています" /> : null}
       {lookupError ? <Text accessibilityRole="alert" className="rounded-xl bg-danger-light p-3 text-base text-text-primary">{lookupError}</Text> : null}
       {regionCandidates.length > 0 ? <View accessibilityRole="radiogroup" className="gap-2">
         <Text className="text-base text-text-primary">同名の地域が複数あります。該当する地域を選んでください。</Text>
@@ -194,15 +195,13 @@ export function RegionSettingsScreen() {
         ))}
       </View> : null}
       {matchedRegion && matchedRegion.id === savedRegionId && !saveMessage ? <Text className="text-sm text-text-secondary">この地域は設定済みです。</Text> : null}
-      <Pressable accessibilityRole="button" accessibilityLabel="天気の取得先に設定する" accessibilityState={{ disabled: !canSave, busy: isSaving }} disabled={!canSave} onPress={handleSave} className={!canSave ? 'min-h-14 items-center justify-center rounded-xl bg-button-disabled px-4' : 'min-h-14 items-center justify-center rounded-xl bg-button-primary px-4 active:bg-button-primary-pressed'}>
-        {isSaving ? <ActivityIndicator color={loadingColor} /> : <Text className={canSave ? 'text-xl font-bold text-text-on-primary' : 'text-xl font-bold text-text-disabled'}>天気の取得先に設定する</Text>}
-      </Pressable>
+      <PrimaryButton label="天気の取得先に設定する" disabled={!canSave} busy={isSaving} onPress={handleSave} />
       {saveMessage ? <Text accessibilityRole="alert" className="text-base text-text-primary">{saveMessage}</Text> : null}
     </> : null}
     {isReady ? <View className="gap-3 rounded-xl border border-border bg-surface p-4">
       <Text className="text-lg font-semibold text-text-primary">設定済み地域と屋外の気象情報</Text>
       <Text className="text-base text-text-primary">地域：{savedRegion ? `${savedRegion.prefecture}${regionDisplayName(savedRegion)}` : '未設定'}</Text>
-      {isWeatherLoading ? <Text className="text-base text-text-secondary">気象情報を取得中...</Text> : null}
+      {isWeatherLoading ? <LoadingSpinner label="気象情報を取得しています" /> : null}
       {savedRegionId && weatherError && !isWeatherLoading ? <>
         <Text accessibilityRole="alert" className="text-base text-text-primary">{weatherError}</Text>
         <Pressable

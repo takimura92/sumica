@@ -6,8 +6,10 @@ import { Image, Platform, Pressable, ScrollView, Text, View } from 'react-native
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCSSVariable } from 'uniwind';
 
+import { Skeleton, SkeletonBlock } from '../../../components/Skeleton';
 import { supabase } from '../../../lib/supabase';
 import { fetchFurnitureTargetIds } from '../../cleaning/cleaning-targets';
+import { RoomLoading2D } from '../../rooms/components/RoomLoading2D';
 import { RoomOutlinePreview } from '../../rooms/layout/RoomOutlinePreview';
 import { listRooms, loadRoom, type RoomLayout } from '../../rooms/room-data';
 
@@ -55,13 +57,13 @@ export function HomeScreen() {
   const [assessment, setAssessment] = useState<HomeAssessment | 'loading' | 'failed' | null>('loading');
   const [targetIds, setTargetIds] = useState<Map<string, string>>();
   const request = useRef<AbortController | null>(null);
+  const assessmentRoomId = useRef<string | undefined>(undefined);
 
   const reload = useCallback(() => {
     request.current?.abort();
     const controller = new AbortController();
     request.current = controller;
     const { signal } = controller;
-    setAssessment('loading');
 
     async function refresh() {
       try {
@@ -73,6 +75,10 @@ export function HomeScreen() {
         setRoom(layout);
 
         if (layout) {
+          if (assessmentRoomId.current !== layout.id) {
+            assessmentRoomId.current = layout.id;
+            setAssessment('loading');
+          }
           if (layout.furniturePlacements.length) {
             void fetchFurnitureTargetIds(layout.id, signal).then(
               ids => { if (!signal.aborted) setTargetIds(ids); },
@@ -86,10 +92,12 @@ export function HomeScreen() {
             if (!signal.aborted) setAssessment('failed');
           }
         } else {
+          assessmentRoomId.current = undefined;
           setAssessment(null);
         }
       } catch {
         if (signal.aborted) return;
+        assessmentRoomId.current = undefined;
         setRoom('failed');
         setAssessment('failed');
       }
@@ -107,9 +115,7 @@ export function HomeScreen() {
   const latest = typeof assessment === 'object' ? assessment : null;
   const risk = latest && RISK_LABELS[latest.risk_level];
   let assessmentLabel = room === null ? '部屋未登録' : '未評価';
-  if (assessment === 'loading') {
-    assessmentLabel = '評価を確認中';
-  } else if (assessment === 'failed') {
+  if (assessment === 'failed') {
     assessmentLabel = '評価を取得できませんでした';
   } else if (latest) {
     assessmentLabel = latest.assessment_type === 'unavailable' || !risk ? '評価不能' : `ダニの繁殖しやすさ・${risk}`;
@@ -128,9 +134,11 @@ export function HomeScreen() {
           <View className="flex-row flex-wrap items-center justify-between gap-x-2 rounded-xl border border-border bg-surface px-3 py-2">
             <View className="min-w-32 flex-1 gap-0.5">
               <Text accessibilityRole="header" className="text-xs font-medium text-text-secondary">部屋の衛生状態</Text>
-              <Text className="text-sm font-semibold text-text-primary">
-                {assessmentLabel}
-              </Text>
+              {assessment === 'loading' ? (
+                <Skeleton label="部屋の衛生状態を確認しています">
+                  <SkeletonBlock className="mt-1 h-4 w-32" />
+                </Skeleton>
+              ) : <Text className="text-sm font-semibold text-text-primary">{assessmentLabel}</Text>}
               {latest && (
                 <Text numberOfLines={1} className="text-xs text-text-secondary">
                   {ASSESSMENT_DATE.format(new Date(latest.assessed_at))}{latest.assessment_type === 'partial' ? '・暫定評価' : ''}{topFactor ? `・${topFactor}` : ''}
@@ -189,9 +197,9 @@ export function HomeScreen() {
                       })}
                     />
                   </View>
-                ) : (
+                ) : room === undefined ? <RoomLoading2D /> : (
                   <Text className="px-4 py-3 text-center text-sm text-text-primary">
-                    {room === undefined ? '間取りを読み込み中です。' : room === 'failed' ? '間取りを読み込めませんでした。' : '間取りが設定されていません。'}
+                    {room === 'failed' ? '間取りを読み込めませんでした。' : '間取りが設定されていません。'}
                   </Text>
                 )}
                 {room === 'failed' && (

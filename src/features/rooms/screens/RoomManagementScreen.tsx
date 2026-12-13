@@ -5,6 +5,7 @@ import { useCallback, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
+import { LoadingSpinner } from '../../../components/LoadingSpinner';
 import { PrimaryButton } from '../../../components/PrimaryButton';
 import { ScreenLayout } from '../../../components/ScreenLayout';
 import { ScreenLink } from '../../../components/ScreenLink';
@@ -17,7 +18,7 @@ export function RoomManagementScreen({ forLayout }: { forLayout: boolean }) {
 
   const reload = useCallback(() => {
     const id = ++requestId.current;
-    setResult(null);
+    setResult(current => current === 'failed' ? null : current);
     void listRooms().then(
       rooms => { if (requestId.current === id) setResult(rooms); },
       () => { if (requestId.current === id) setResult('failed'); },
@@ -39,7 +40,7 @@ export function RoomManagementScreen({ forLayout }: { forLayout: boolean }) {
       </Link>
       <View className="gap-2">
         <Text accessibilityRole="header" className="text-base font-semibold text-text-primary">登録済みの部屋</Text>
-        {result === null && <Text className="text-text-secondary">部屋を読み込み中です。</Text>}
+        {result === null && <LoadingSpinner label="部屋の一覧を読み込んでいます" />}
         {result === 'failed' && <>
           <Text accessibilityRole="alert" className="text-text-primary">部屋の一覧を読み込めませんでした。</Text>
           <PrimaryButton label="再読み込み" onPress={reload} />

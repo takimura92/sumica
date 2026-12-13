@@ -285,7 +285,7 @@ export function RoomSettingsForm({ room, onSaved, onSavingChange }: {
         </View>
       )}
       {!!feedback && !placement && <Text accessibilityRole="alert" className="rounded-xl bg-danger-light p-3 text-text-primary">{feedback}</Text>}
-      <PrimaryButton label={saving ? '保存中…' : '部屋を保存'} disabled={cannotSave} busy={saving} onPress={() => void save()} />
+      <PrimaryButton label="部屋を保存" disabled={cannotSave} busy={saving} onPress={() => void save()} />
     </View>
   );
 }

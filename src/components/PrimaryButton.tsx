@@ -1,4 +1,6 @@
-import { Pressable, Text } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
+
+import { LoadingSpinner } from './LoadingSpinner';
 
 type PrimaryButtonProps = {
   label: string;
@@ -14,16 +16,22 @@ export function PrimaryButton({ label, onPress, disabled, busy, compact }: Prima
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityState={{ disabled, busy }}
-      disabled={disabled}
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: disabled || busy, busy }}
+      disabled={disabled || busy}
       onPress={onPress}
-      className={`${sizeClass} items-center justify-center rounded-xl ${disabled
+      className={`${sizeClass} items-center justify-center rounded-xl ${disabled && !busy
         ? 'bg-button-disabled'
         : 'bg-button-primary active:bg-button-primary-pressed'}`}
     >
-      <Text className={`${compact ? 'text-xl' : 'text-2xl'} font-bold ${disabled ? 'text-text-disabled' : 'text-text-on-primary'}`}>
+      <Text className={`${compact ? 'text-xl' : 'text-2xl'} font-bold ${busy ? 'opacity-0' : disabled ? 'text-text-disabled' : 'text-text-on-primary'}`}>
         {label}
       </Text>
+      {busy && (
+        <View className="absolute inset-0 items-center justify-center" pointerEvents="none">
+          <LoadingSpinner onButton />
+        </View>
+      )}
     </Pressable>
   );
 }

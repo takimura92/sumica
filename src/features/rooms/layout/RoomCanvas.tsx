@@ -1,6 +1,6 @@
-import { Canvas, CornerPathEffect, Group, Image, Path, RoundedRect, useImage } from '@shopify/react-native-skia';
+import { Canvas, CornerPathEffect, Group, Image, loadData, Path, RoundedRect, Skia, type SkImage } from '@shopify/react-native-skia';
 import { useEffect, useState } from 'react';
-import { Platform, View } from 'react-native';
+import { Platform, Text, View } from 'react-native';
 import {
   GestureDetector, GestureStateManager,
   useCompetingGestures, usePanGesture, useTapGesture, type NativeGesture,
@@ -9,7 +9,8 @@ import { useDerivedValue, useSharedValue, type SharedValue } from 'react-native-
 import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
 import { useCSSVariable } from 'uniwind';
 
-import { furnitureCatalog, type FurniturePlacement } from './furniture-catalog';
+import { RoomLoading2D } from '../components/RoomLoading2D';
+import { furnitureCatalog, type CatalogId, type FurniturePlacement } from './furniture-catalog';
 import { fitRoom, furnitureFitsOutline, getRoomBounds, hitFurniture, keepInsideRoom, toRoomPoint } from './layout-geometry';
 import type { RoomOpening } from './room-outline';
 import { roomOpeningDrawings } from './opening-drawing';
@@ -32,12 +33,24 @@ type PendingMoves = Record<string, (DragPosition & { sequence: number }) | undef
 type CanvasTouchConfig = { touchAction?: 'pan-y' };
 const canvasTouchAction = Platform.OS === 'web' ? 'pan-y' : undefined;
 
+function useFurnitureImage(id: CatalogId) {
+  const [image, setImage] = useState<SkImage | null>();
+  useEffect(() => {
+    let active = true;
+    void loadData(furnitureCatalog[id].image, data => Skia.Image.MakeImageFromEncoded(data))
+      .then(result => { if (active) setImage(result); })
+      .catch(() => { if (active) setImage(null); });
+    return () => { active = false; };
+  }, [id]);
+  return image;
+}
+
 function FurnitureSprite({ item, drag, pendingMoves, outline, image, scale }: {
   item: FurniturePlacement;
   drag: SharedValue<DragPosition | null>;
   pendingMoves: SharedValue<PendingMoves>;
   outline?: string;
-  image: ReturnType<typeof useImage>;
+  image: SkImage | null;
   scale: number;
 }) {
   const position = useDerivedValue(() => {
@@ -73,12 +86,14 @@ export default function RoomCanvas({ vertices, openings, furniture, appliedMove,
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [fill, wall, selection, doorColor] = useCSSVariable(['--color-surface', '--color-text-secondary', '--color-primary-dark', '--color-text-primary']);
   const images = {
-    bed: useImage(furnitureCatalog.bed.image),
-    desk: useImage(furnitureCatalog.desk.image),
-    sofa: useImage(furnitureCatalog.sofa.image),
+    bed: useFurnitureImage('bed'),
+    desk: useFurnitureImage('desk'),
+    sofa: useFurnitureImage('sofa'),
   };
   const bounds = getRoomBounds(vertices);
   const viewport = fitRoom(bounds, size.width, size.height);
+  const hasImageError = furniture.some(item => images[item.catalog_id] === null);
+  const isReady = viewport.scale > 0 && furniture.every(item => images[item.catalog_id] !== undefined);
   const roomPath = `M ${vertices.map(({ x, y }) => `${x} ${y}`).join(' L ')} Z`;
   const placements = useSharedValue(furniture);
   const start = useSharedValue<FurniturePlacement | null>(null);
@@ -103,6 +118,7 @@ export default function RoomCanvas({ vertices, openings, furniture, appliedMove,
   }, [appliedMove, furniture, pendingMoves, placements]);
 
   const panConfig: Parameters<typeof usePanGesture>[0] & CanvasTouchConfig = {
+    enabled: isReady,
     touchAction: canvasTouchAction,
     block: scrollGesture,
     minDistance: 4,
@@ -143,6 +159,7 @@ export default function RoomCanvas({ vertices, openings, furniture, appliedMove,
     },
   };
   const tapConfig: Parameters<typeof useTapGesture>[0] & CanvasTouchConfig = {
+    enabled: isReady,
     touchAction: canvasTouchAction,
     onDeactivate: ({ canceled, x, y }) => {
       'worklet';
@@ -160,7 +177,12 @@ export default function RoomCanvas({ vertices, openings, furniture, appliedMove,
           className="flex-1"
           onLayout={({ nativeEvent: { layout: { width, height } } }) => setSize({ width, height })}
         >
-          {viewport.scale > 0 && (
+          {!isReady && (
+            <View className="absolute inset-0 items-center justify-center">
+              <RoomLoading2D />
+            </View>
+          )}
+          {isReady && (
             <Canvas style={{ flex: 1 }} pointerEvents="none">
               <Group transform={[{ translateX: viewport.offsetX }, { translateY: viewport.offsetY }]}>
                 <Group transform={[{ scale: viewport.scale }]}>
@@ -185,17 +207,25 @@ export default function RoomCanvas({ vertices, openings, furniture, appliedMove,
                       item={item}
                       drag={drag}
                       pendingMoves={pendingMoves}
-                      image={images[item.catalog_id]}
+                      image={images[item.catalog_id] ?? null}
                       scale={viewport.scale}
-                      outline={selectedId === item.id ? String(selection) : undefined}
+                      outline={selectedId === item.id ? String(selection)
+                        : images[item.catalog_id] === null ? String(wall) : undefined}
                     />
                   ))}
                 </Group>
               </Group>
             </Canvas>
           )}
+          {isReady && hasImageError && (
+            <View className="absolute inset-x-0 bottom-0 items-center" pointerEvents="none">
+              <Text accessibilityRole="alert" className="rounded-md bg-surface px-2 text-center text-sm text-text-primary">
+                一部の家具の画像を読み込めませんでした。
+              </Text>
+            </View>
+          )}
           {/* Browsers reserve touch dragging only over the furniture, leaving the rest scrollable. */}
-          {Platform.OS === 'web' && viewport.scale > 0 && furniture.map(item => (
+          {Platform.OS === 'web' && isReady && furniture.map(item => (
             <View
               key={item.id}
               className="absolute touch-none"

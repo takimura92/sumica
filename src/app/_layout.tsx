@@ -2,10 +2,11 @@ import '../../global.css';
 
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppHeader } from '../components/AppHeader';
+import { LoadingSpinner } from '../components/LoadingSpinner';
 import { ScreenLayout } from '../components/ScreenLayout';
 import { AuthProvider, useAuth } from '../features/auth/AuthProvider';
 
@@ -16,9 +17,9 @@ function RootNavigator() {
   if (isLoading) {
     return (
       <ScreenLayout title="sumica">
-        <Text accessibilityLiveRegion="polite" className="text-center text-base text-text-primary">
-          保存済みのログイン状態を確認中です。
-        </Text>
+        <View className="items-center">
+          <LoadingSpinner label="ログイン状態を確認しています" />
+        </View>
       </ScreenLayout>
     );
   }
