@@ -13,20 +13,22 @@ import { useRecordMaintenance } from '../useRecordMaintenance';
 
 const ACTIVITIES: ActivityType[] = ['cleaning', 'washing', 'drying'];
 
-function MaintenanceForm({ target, draftNote, onChangeNote, onSave }: {
+type MaintenanceDraft = { activity?: ActivityType; note?: string };
+
+function MaintenanceForm({ target, draft, onChangeDraft, onSave }: {
   target: CleaningTarget;
-  draftNote?: string;
-  onChangeNote: (note: string) => void;
-  onSave: () => void;
+  draft?: MaintenanceDraft;
+  onChangeDraft: (change: MaintenanceDraft) => void;
+  onSave: (savedDraft?: MaintenanceDraft) => void;
 }) {
   const existing = target.today_logs[0];
-  const [activity, setActivity] = useState(existing?.activity_type ?? target.default_activity_type);
-  const note = draftNote ?? existing?.note ?? '';
+  const activity = draft?.activity ?? existing?.activity_type ?? target.default_activity_type;
+  const note = draft?.note ?? existing?.note ?? '';
   const { state, save } = useRecordMaintenance(target.id, existing);
   const isSaving = state.status === 'saving';
 
   async function saveRecord() {
-    if (await save(activity, draftNote)) onSave();
+    if (await save(activity, draft?.note)) onSave(draft);
   }
 
   return (
@@ -37,7 +39,7 @@ function MaintenanceForm({ target, draftNote, onChangeNote, onSave }: {
         {state.status === 'saved' ? (
           <>
             <Text accessibilityLiveRegion="polite" className="text-text-primary">
-              {existing ? '今日の記録を更新しました。' : `${ACTIVITY_LABELS[activity]}を清掃履歴に保存しました。`}
+              {existing ? '今日の記録を更新しました。' : '清掃履歴に保存しました。'}
             </Text>
           </>
         ) : (
@@ -50,7 +52,7 @@ function MaintenanceForm({ target, draftNote, onChangeNote, onSave }: {
                   accessibilityRole="radio"
                   accessibilityState={{ checked: activity === value, disabled: isSaving }}
                   disabled={isSaving}
-                  onPress={() => setActivity(value)}
+                  onPress={() => onChangeDraft({ activity: value })}
                   className={activity === value
                     ? 'min-h-11 justify-center rounded-xl border border-primary bg-primary-light px-4'
                     : 'min-h-11 justify-center rounded-xl border border-border px-4'}
@@ -67,7 +69,7 @@ function MaintenanceForm({ target, draftNote, onChangeNote, onSave }: {
               multiline
               maxLength={MAINTENANCE_NOTE_MAX_LENGTH}
               value={note}
-              onChangeText={onChangeNote}
+              onChangeText={value => onChangeDraft({ activity, note: value })}
             />
             {state.status === 'error' && (
               <Text accessibilityLiveRegion="polite" className="text-text-primary">
@@ -97,13 +99,17 @@ function MaintenanceForm({ target, draftNote, onChangeNote, onSave }: {
 }
 
 function TargetMaintenanceForm({ targetId }: { targetId: string }) {
-  const [draftNote, setDraftNote] = useState<string>();
+  const [draft, setDraft] = useState<MaintenanceDraft>();
 
   return (
     <CleaningTargetsContent targetId={targetId}>
       {([target]) => (
-        <MaintenanceForm target={target} draftNote={draftNote}
-          onChangeNote={setDraftNote} onSave={() => setDraftNote(undefined)} />
+        <MaintenanceForm
+          target={target}
+          draft={draft}
+          onChangeDraft={change => setDraft(current => ({ ...current, ...change }))}
+          onSave={savedDraft => setDraft(current => current === savedDraft ? undefined : current)}
+        />
       )}
     </CleaningTargetsContent>
   );
