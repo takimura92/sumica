@@ -64,7 +64,7 @@ function WallHandle({ index, x, y, vertical, selected, onBegin, onMove, onFinish
   );
 }
 
-export function RoomOutlinePreview({ vertices, openings = [], furniture = [], selectedWall = -1, drag, onWallPress, onOpeningPress, onOpeningDrop, thumbnail = false, frameless = false }: {
+export function RoomOutlinePreview({ vertices, openings = [], furniture = [], selectedWall = -1, drag, onWallPress, onOpeningPress, onOpeningDrop, onFurniturePress, thumbnail = false, frameless = false }: {
   vertices: RoomPoint[];
   openings?: RoomOpening[];
   furniture?: FurniturePlacement[];
@@ -73,6 +73,7 @@ export function RoomOutlinePreview({ vertices, openings = [], furniture = [], se
   onWallPress?: (index: number, position: number) => void;
   onOpeningPress?: (index: number) => void;
   onOpeningDrop?: (index: number, point: RoomPoint, tolerance: number) => void;
+  onFurniturePress?: (furnitureId: string) => void;
   thumbnail?: boolean;
   frameless?: boolean;
 }) {
@@ -153,18 +154,27 @@ export function RoomOutlinePreview({ vertices, openings = [], furniture = [], se
           return <View key={`${row}-${column}`} className={thumbnail ? 'absolute bg-primary-light' : 'absolute bg-surface'} style={{ left: xPosition(x), top: yPosition(y), width: distance(width), height: distance(depth) }} />;
         }))}
         {furniture.length > 0 && (
-          <View className="absolute inset-0" pointerEvents="none">
-            {furniture.map(item => (
-              <Image key={item.id} accessible accessibilityLabel={item.name}
-                source={furnitureCatalog[item.catalog_id].image} resizeMode="stretch" className="absolute"
-                style={{
-                  left: xPosition(item.x - item.width / 2),
-                  top: yPosition(item.y - item.depth / 2),
-                  width: distance(item.width),
-                  height: distance(item.depth),
-                  transform: [{ rotate: `${item.rotation}deg` }],
-                }} />
-            ))}
+          <View className="absolute inset-0" pointerEvents={onFurniturePress ? 'box-none' : 'none'}>
+            {furniture.map(item => {
+              const position = {
+                left: xPosition(item.x - item.width / 2),
+                top: yPosition(item.y - item.depth / 2),
+                width: distance(item.width),
+                height: distance(item.depth),
+                transform: [{ rotate: `${item.rotation}deg` }],
+              };
+              const source = furnitureCatalog[item.catalog_id].image;
+              return onFurniturePress ? (
+                <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={`${item.name}の清掃を記録`}
+                  className="absolute active:opacity-75" style={position}
+                  onPress={() => onFurniturePress(item.id)}>
+                  <Image source={source} resizeMode="stretch" className="size-full" accessible={false} />
+                </Pressable>
+              ) : (
+                <Image key={item.id} accessible accessibilityLabel={item.name}
+                  source={source} resizeMode="stretch" className="absolute" style={position} />
+              );
+            })}
           </View>
         )}
         {roomWalls(vertices).map(({ start, end, length }, index) => {
