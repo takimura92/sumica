@@ -24,7 +24,7 @@ function FurnitureThumbnail({ id, onAdd, onDrop, scrollGesture }: PickerProps & 
   const dragging = useSharedValue(false);
   const didDrag = useSharedValue(false);
   const pan = usePanGesture({
-    enabled: isReady,
+    enabled: !isLoading,
     block: scrollGesture,
     minDistance: 5,
     maxPointers: 1,
@@ -84,9 +84,14 @@ function FurnitureThumbnail({ id, onAdd, onDrop, scrollGesture }: PickerProps & 
           )}
         </Pressable>
       </GestureDetector>
-      {isReady && (
-        <Animated.View className="absolute inset-0 p-2" pointerEvents="none" style={previewStyle}>
-          <Image source={image} resizeMode="contain" className="size-full" />
+      {!isLoading && (
+        <Animated.View className="absolute inset-0 p-2" pointerEvents="none" style={previewStyle}
+          accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
+          {isReady ? <Image source={image} resizeMode="contain" className="size-full" /> : (
+            <View className="flex-1 items-center justify-center rounded-lg border border-border bg-surface px-1">
+              <Text className="text-center text-xs font-semibold text-text-primary">{name}</Text>
+            </View>
+          )}
         </Animated.View>
       )}
     </Animated.View>
