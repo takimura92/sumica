@@ -143,3 +143,11 @@ flowchart TD
     SETTINGS <--> PROFILE
     SETTINGS <--> NOTIFY
 ```
+
+## 2D間取りの床材
+
+[床材の見本と選択UI](design/color-palette.md#2d間取りの床材)と間取りは [flooring.ts](../src/features/rooms/layout/flooring.ts) を共有する。rooms.floor_material の日本語名をそのままキーにしてPNGと仮想座標での一辺の長さ（repeat）を決める。「不明」は従来どおりNULLで保存し、未知の保存値を表示のために書き換えない。形状プリセットでは選択中の床材を維持する。
+
+- ホームと形状編集ではSVGのPatternをuserSpaceOnUseで配置し、家具配置ではSkiaのImageShaderを縦横ともrepeatにする。どちらも間取りの原点を基準とし、shape_verticesを閉じたPathの内側だけを塗る。壁の移動時は外周を更新し、表示位置と倍率は他の要素と共有する。画像がない間はsurface色の床を表示する。
+- [生成スクリプト](../scripts/generate-flooring.mjs)をリポジトリ直下から `node scripts/generate-flooring.mjs` で実行すると、assets/flooring/ に512×512のインデックスカラーPNGを再生成する。周期的なノイズと固定の模様を使い、外部素材は不要。
+- 将来のThree.js表示では同じPNGを床面に貼り、床面の仮想座標をrepeatで割ってUVを求める。画像の上下方向を合わせ、両軸にRepeatWrappingを指定する。部屋の外接矩形に合わせてUVを正規化すると模様の寸法が変わるため避ける。

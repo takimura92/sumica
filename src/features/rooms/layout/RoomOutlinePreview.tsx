@@ -1,14 +1,15 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { Image, Platform, Pressable, View, type DimensionValue } from 'react-native';
 import Animated, { cancelAnimation, Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import Svg, { G, Path } from 'react-native-svg';
+import Svg, { Defs, G, Image as SvgImage, Path, Pattern } from 'react-native-svg';
 import { useCSSVariable } from 'uniwind';
 
+import { flooringFor } from './flooring';
 import { furnitureCatalog, type FurniturePlacement } from './furniture-catalog';
 import { fitRoom, getRoomBounds } from './layout-geometry';
 import { OpeningDragHandle } from './OpeningDragHandle';
 import { roomOpeningDrawings } from './opening-drawing';
-import { roomContainsPoint, roomWalls, type RoomOpening, type RoomPoint } from './room-outline';
+import { roomWalls, type RoomOpening, type RoomPoint } from './room-outline';
 
 type WallDrag = {
   onStart: (index: number) => void;
@@ -64,7 +65,8 @@ function WallHandle({ index, x, y, vertical, selected, onBegin, onMove, onFinish
   );
 }
 
-export function RoomOutlinePreview({ vertices, openings = [], furniture = [], selectedWall = -1, drag, onWallPress, onOpeningPress, onOpeningDrop, onFurniturePress, thumbnail = false, frameless = false }: {
+export function RoomOutlinePreview({ floorMaterial, vertices, openings = [], furniture = [], selectedWall = -1, drag, onWallPress, onOpeningPress, onOpeningDrop, onFurniturePress, thumbnail = false, frameless = false }: {
+  floorMaterial?: string | null;
   vertices: RoomPoint[];
   openings?: RoomOpening[];
   furniture?: FurniturePlacement[];
@@ -78,13 +80,15 @@ export function RoomOutlinePreview({ vertices, openings = [], furniture = [], se
   frameless?: boolean;
 }) {
   const [width, setWidth] = useState(0);
-  const [surface, windowColor, doorColor] = useCSSVariable(['--color-surface', '--color-primary-dark', '--color-text-primary']);
+  const [surface, windowColor, doorColor, threshold] = useCSSVariable(['--color-surface', '--color-primary-dark', '--color-text-primary', '--color-border']);
   const [dragging, setDragging] = useState(false);
   const [openingDraft, setOpeningDraft] = useState<{ index: number; point: RoomPoint } | null>(null);
   const openingDraftRef = useRef<typeof openingDraft>(null);
   const editable = drag !== undefined;
   const frameSize = editable ? 111 : FRAME_SIZE;
   const padding = (FRAME_SIZE - frameSize) / 2;
+  const isHighlighted = (index: number) => selectedWall === index || !!onWallPress;
+  const wallThickness = (index: number) => isHighlighted(index) ? 3 : thumbnail ? 1 : 2;
   const openingDrawings = roomOpeningDrawings(vertices, openings);
   const previewPoints = frameless ? [...vertices, ...openingDrawings.flatMap(({ frameCorners }) => frameCorners)] : vertices;
   const target = fitRoom(getRoomBounds(previewPoints), frameSize, frameSize, frameless ? 6 : 12);
@@ -112,8 +116,10 @@ export function RoomOutlinePreview({ vertices, openings = [], furniture = [], se
   const xPosition = (x: number) => `${(padding + base.offsetX + x * base.scale) / FRAME_SIZE * 100}%` as const;
   const yPosition = (y: number) => `${(padding + base.offsetY + y * base.scale) / FRAME_SIZE * 100}%` as const;
   const distance = (value: number) => `${value * base.scale / FRAME_SIZE * 100}%` as const;
-  const xs = [...new Set(vertices.map(point => point.x))].sort((a, b) => a - b);
-  const ys = [...new Set(vertices.map(point => point.y))].sort((a, b) => a - b);
+  const patternId = 'floor' + useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const bounds = getRoomBounds(vertices);
+  const floor = flooringFor(floorMaterial);
+  const path = 'M ' + vertices.map(({ x, y }) => x + ' ' + y).join(' L ') + ' Z';
 
   function begin(index: number) {
     cancelAnimation(camera);
@@ -147,12 +153,52 @@ export function RoomOutlinePreview({ vertices, openings = [], furniture = [], se
     <View className={thumbnail ? 'size-12' : frameless ? 'aspect-square w-full overflow-hidden' : 'aspect-square w-full overflow-hidden rounded-2xl border border-border bg-background'}
       onLayout={thumbnail ? undefined : event => setWidth(event.nativeEvent.layout.width)}>
       <Animated.View className="absolute inset-0" style={editable ? motionStyle : undefined}>
-        {ys.slice(0, -1).flatMap((y, row) => xs.slice(0, -1).map((x, column) => {
-          const width = xs[column + 1] - x;
-          const depth = ys[row + 1] - y;
-          if (!roomContainsPoint(vertices, { x: x + width / 2, y: y + depth / 2 })) return null;
-          return <View key={`${row}-${column}`} className={thumbnail ? 'absolute bg-primary-light' : 'absolute bg-surface'} style={{ left: xPosition(x), top: yPosition(y), width: distance(width), height: distance(depth) }} />;
-        }))}
+        <View className="absolute" pointerEvents="none" style={{
+          left: xPosition(bounds.x), top: yPosition(bounds.y),
+          width: distance(bounds.width), height: distance(bounds.depth),
+        }}>
+          <Svg width="100%" height="100%" preserveAspectRatio="none"
+            viewBox={`${bounds.x} ${bounds.y} ${bounds.width} ${bounds.depth}`}>
+            <Defs>
+              <Pattern id={patternId} patternUnits="userSpaceOnUse" width={floor.repeat} height={floor.repeat}>
+                <SvgImage href={floor.image} width={floor.repeat} height={floor.repeat} />
+              </Pattern>
+            </Defs>
+            <Path d={path} fill={String(surface)} />
+            <Path d={path} fill={`url(#${patternId})`} />
+          </Svg>
+        </View>
+        {roomWalls(vertices).map(({ start, end, length }, index) => {
+          const vertical = start.x === end.x;
+          const thickness = wallThickness(index);
+          return (
+            <View key={index} className={isHighlighted(index) ? 'absolute bg-primary-dark' : 'absolute bg-text-secondary'} style={{
+              left: xPosition(Math.min(start.x, end.x)), top: yPosition(Math.min(start.y, end.y)),
+              transform: vertical ? [{ translateX: -thickness / 2 }] : [{ translateY: -thickness / 2 }],
+              width: vertical ? thickness : distance(length), height: vertical ? distance(length) : thickness,
+            }} />
+          );
+        })}
+        {openings.length > 0 && (
+          <View className="absolute inset-0" pointerEvents="none">
+            <Svg width="100%" height="100%" viewBox={`0 0 ${FRAME_SIZE} ${FRAME_SIZE}`}>
+              {openingDrawings.map(({ opening, wallIndex, angle, mask, arc, path }, index) => {
+                const preview = openings[openingDraft?.index ?? -1] === opening ? openingDraft : null;
+                const { x, y } = preview?.point ?? opening;
+                return <G key={opening.id ?? index} opacity={preview ? 0.65 : 1} transform={`translate(${padding + base.offsetX} ${padding + base.offsetY}) scale(${base.scale}) translate(${x} ${y}) rotate(${angle * 180 / Math.PI})`}>
+                  {arc ? (
+                    <>
+                      {!preview && width > 0 && <Path d={mask} fill="none" stroke={String(threshold)}
+                        strokeWidth={wallThickness(wallIndex) * FRAME_SIZE / (width * base.scale)} />}
+                      <Path d={arc} fill="none" stroke={String(doorColor)} opacity={0.45} strokeWidth={0.4 / base.scale} />
+                    </>
+                  ) : !preview && <Path d={mask} fill={String(surface)} />}
+                  <Path d={path} fill="none" stroke={String(opening.structure_type === 'window' ? windowColor : doorColor)} strokeWidth={0.65 / base.scale} />
+                </G>;
+              })}
+            </Svg>
+          </View>
+        )}
         {furniture.length > 0 && (
           <View className="absolute inset-0" pointerEvents={onFurniturePress ? 'box-none' : 'none'}>
             {furniture.map(item => {
@@ -175,31 +221,6 @@ export function RoomOutlinePreview({ vertices, openings = [], furniture = [], se
                   source={source} resizeMode="stretch" className="absolute" style={position} />
               );
             })}
-          </View>
-        )}
-        {roomWalls(vertices).map(({ start, end, length }, index) => {
-          const vertical = start.x === end.x;
-          const highlighted = selectedWall === index || !!onWallPress;
-          const thickness = highlighted ? 3 : thumbnail ? 1 : 2;
-          return (
-            <View key={index} className={highlighted ? 'absolute bg-primary-dark' : 'absolute bg-text-secondary'} style={{
-              left: xPosition(Math.min(start.x, end.x)), top: yPosition(Math.min(start.y, end.y)),
-              width: vertical ? thickness : distance(length), height: vertical ? distance(length) : thickness,
-            }} />
-          );
-        })}
-        {openings.length > 0 && (
-          <View className="absolute inset-0" pointerEvents="none">
-            <Svg width="100%" height="100%" viewBox={`0 0 ${FRAME_SIZE} ${FRAME_SIZE}`}>
-              {openingDrawings.map(({ opening, angle, mask, path }, index) => {
-                const preview = openings[openingDraft?.index ?? -1] === opening ? openingDraft : null;
-                const { x, y } = preview?.point ?? opening;
-                return <G key={opening.id ?? index} opacity={preview ? 0.65 : 1} transform={`translate(${padding + base.offsetX} ${padding + base.offsetY}) scale(${base.scale}) translate(${x} ${y}) rotate(${angle * 180 / Math.PI})`}>
-                  {!preview && <Path d={mask} fill={String(surface)} />}
-                  <Path d={path} fill="none" stroke={String(opening.structure_type === 'window' ? windowColor : doorColor)} strokeWidth={0.65 / base.scale} />
-                </G>;
-              })}
-            </Svg>
           </View>
         )}
         {drag && width > 0 && roomWalls(vertices).map(({ start, end }, index) => (

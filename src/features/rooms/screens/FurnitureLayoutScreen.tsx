@@ -185,6 +185,7 @@ function FurnitureLayoutEditor({ roomId, vertices, openings, room }: {
     <ScreenLayout title="家具配置・編集" align="top" scrollGesture={scrollGesture}>
       <View ref={roomView} collapsable={false} className="aspect-square w-full" pointerEvents={isSaving ? 'none' : 'auto'}>
         <LayoutPreview
+          floorMaterial={room?.floor_material}
           vertices={vertices}
           openings={openings}
           furniture={furniture}

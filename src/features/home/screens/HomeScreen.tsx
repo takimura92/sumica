@@ -186,6 +186,7 @@ export function HomeScreen() {
                   <View className="mx-auto w-full max-w-[15rem]">
                     <RoomOutlinePreview
                       frameless
+                      floorMaterial={savedRoom.floor_material}
                       vertices={savedRoom.shape_vertices}
                       openings={savedRoom.room_structures}
                       furniture={savedRoom.furniturePlacements}

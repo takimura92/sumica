@@ -10,20 +10,23 @@ export function roomOpeningDrawings(vertices: readonly RoomPoint[], openings: re
     const half = width / 2;
     const jamb = Math.min(5, width / 6);
     const door = opening.structure_type === 'door';
+    const swing = door && doorSwingFits(walls, wallIndex, opening);
     const vertical = wall.start.x === wall.end.x;
     const halfWidth = vertical ? jamb : half;
     const halfDepth = vertical ? half : jamb;
     const frame = `M ${-half} ${-jamb} H ${half} V ${jamb} H ${-half} Z`;
     return [{
       opening,
+      wallIndex,
       angle: Math.atan2(wall.end.y - wall.start.y, wall.end.x - wall.start.x),
-      mask: frame,
+      mask: swing ? `M ${-half} 0 H ${half}` : frame,
+      arc: swing ? `M ${-half} ${width} A ${width} ${width} 0 0 0 ${half} 0` : null,
       frameCorners: [
         { x: opening.x - halfWidth, y: opening.y - halfDepth },
         { x: opening.x + halfWidth, y: opening.y + halfDepth },
       ],
       path: door
-        ? (doorSwingFits(walls, wallIndex, opening) ? `M ${-half} ${-jamb} V ${width} A ${width} ${width} 0 0 0 ${half} 0 V ${-jamb}` : frame)
+        ? (swing ? `M ${-half} 0 V ${width} M ${half} 0 V ${jamb}` : frame)
         : `${frame} M ${-half} 0 H ${half}`,
     }];
   });

@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { Image, Text, View } from 'react-native';
 import Animated, { cancelAnimation, Easing, Extrapolation, interpolate, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming, type SharedValue } from 'react-native-reanimated';
 
+import { defaultFloorMaterial, flooringFor } from '../layout/flooring';
 import { furnitureCatalog, type CatalogId } from '../layout/furniture-catalog';
 
 const LABEL = '部屋を準備しています';
@@ -26,7 +27,8 @@ function RoomFurniture({ id, start, className, time }: {
   );
 }
 
-export function RoomLoading2D() {
+export function RoomLoading2D({ floorMaterial = defaultFloorMaterial }: { floorMaterial?: string | null }) {
+  const texture = flooringFor(floorMaterial);
   const reducedMotion = useReducedMotion();
   const time = useSharedValue(reducedMotion ? 3600 : 0);
   useEffect(() => {
@@ -47,6 +49,11 @@ export function RoomLoading2D() {
       <View className="aspect-square w-full max-w-44">
         <Animated.View className="absolute inset-1 overflow-hidden rounded-sm border-2 border-text-secondary bg-surface"
           style={reducedMotion ? undefined : floor}>
+          <View className="absolute inset-0 flex-row flex-wrap" pointerEvents="none">
+            {[0, 1, 2, 3].map(index => (
+              <Image key={index} accessible={false} source={texture.image} className="h-1/2 w-1/2" />
+            ))}
+          </View>
           <RoomFurniture id="bed" start={500} time={time} className="absolute left-[9%] top-[9%] w-[24%]" />
           <RoomFurniture id="desk" start={1020} time={time} className="absolute right-[9%] top-[9%] w-[40%]" />
           <RoomFurniture id="sofa" start={1540} time={time} className="absolute bottom-[10%] right-[9%] w-[50%]" />
