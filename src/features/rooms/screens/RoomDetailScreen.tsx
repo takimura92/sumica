@@ -20,7 +20,7 @@ function RoomDetails({ roomId }: { roomId: string }) {
   const [saving, setSaving] = useState(false);
 
   function reload() {
-    if (result === 'failed') setResult(null);
+    setResult(null);
     setAttempt(value => value + 1);
   }
 
@@ -38,7 +38,7 @@ function RoomDetails({ roomId }: { roomId: string }) {
         <PrimaryButton label="再読み込み" onPress={reload} />
       </>}
       {result && result !== 'failed' && <>
-        <RoomSettingsForm key={result.updated_at} room={result} onSaved={reload} onSavingChange={setSaving} />
+        <RoomSettingsForm room={result} onSaved={reload} onSavingChange={setSaving} />
         {result.shape_vertices && <ScreenLink href={{ pathname: '/rooms/[roomId]/furniture', params: { roomId } }} label="家具配置・編集" disabled={saving} />}
       </>}
       <ScreenLink href="/settings/rooms" label="部屋の管理へ" dismissTo disabled={saving} />
