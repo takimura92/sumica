@@ -9,14 +9,13 @@ export type Credentials = { email: string; password: string };
 type AuthFormProps = {
   passwordAutoComplete: 'current-password' | 'new-password';
   submitLabel: string;
-  submittingLabel: string;
   errorMessage: string;
   onClearError: () => void;
   onSubmit: (credentials: Credentials) => void;
 };
 
 export function AuthForm({
-  passwordAutoComplete, submitLabel, submittingLabel, errorMessage, onClearError, onSubmit,
+  passwordAutoComplete, submitLabel, errorMessage, onClearError, onSubmit,
 }: AuthFormProps) {
   const { hasRestoreError, isSubmitting } = useAuth();
   const [email, setEmail] = useState('');
@@ -75,7 +74,7 @@ export function AuthForm({
         </Text>
       )}
       <PrimaryButton
-        label={isSubmitting ? submittingLabel : submitLabel}
+        label={submitLabel}
         disabled={isDisabled}
         busy={isSubmitting}
         onPress={() => onSubmit({ email: trimmedEmail, password })}

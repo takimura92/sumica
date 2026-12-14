@@ -1,5 +1,6 @@
 import { Pressable, Text, View } from 'react-native';
 
+import { LoadingSpinner } from '../../../components/LoadingSpinner';
 import { ScreenLayout } from '../../../components/ScreenLayout';
 import { ScreenLink } from '../../../components/ScreenLink';
 import { useAuth } from '../../auth/AuthProvider';
@@ -12,7 +13,7 @@ export function AccountSettingsScreen() {
       <View className="gap-2 rounded-2xl border border-border bg-surface p-4">
         <Text className="text-base font-semibold text-text-primary">ログイン状態</Text>
         {isLoading ? (
-          <Text accessibilityLiveRegion="polite" className="text-text-secondary">確認中です。</Text>
+          <LoadingSpinner label="アカウントを確認しています" />
         ) : hasRestoreError ? (
           <>
             <Text accessibilityRole="alert" className="text-text-primary">

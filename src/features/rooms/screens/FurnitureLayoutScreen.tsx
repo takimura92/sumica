@@ -6,6 +6,7 @@ import { GestureHandlerRootView, useNativeGesture } from 'react-native-gesture-h
 import { PrimaryButton } from '../../../components/PrimaryButton';
 import { ScreenLayout } from '../../../components/ScreenLayout';
 import { ScreenLink } from '../../../components/ScreenLink';
+import { RoomLoading2D } from '../components/RoomLoading2D';
 import { FurniturePicker } from '../layout/FurniturePicker';
 import { furnitureCatalog, placeFurniture, type CatalogId, type FurniturePlacement } from '../layout/furniture-catalog';
 import { fitRoom, furnitureFitsOutline, getRoomBounds, keepInsideRoom, toRoomPoint } from '../layout/layout-geometry';
@@ -63,7 +64,9 @@ function SavedRoomFurniture({ roomId }: { roomId: string }) {
   }
   return (
     <ScreenLayout title="家具配置・編集" align="top">
-      <Text className="text-text-primary">{room === null ? '間取りを読み込み中です。' : '間取りを表示できませんでした。'}</Text>
+      {room === null ? <RoomLoading2D /> : (
+        <Text accessibilityRole="alert" className="text-text-primary">間取りを表示できませんでした。</Text>
+      )}
       <ScreenLink href={{ pathname: '/rooms/[roomId]', params: { roomId } }} label="部屋詳細へ戻る" dismissTo />
     </ScreenLayout>
   );
@@ -251,7 +254,7 @@ function FurnitureLayoutEditor({ roomId, vertices, openings, room }: {
         )}
       </View>
       {!!saveError && <Text accessibilityRole="alert" className="rounded-xl bg-danger-light p-3 text-text-primary">{saveError}</Text>}
-      {room && <PrimaryButton label={isSaving ? '保存中…' : '配置を保存'} disabled={isSaving} busy={isSaving} onPress={() => void savePlacement()} />}
+      {room && <PrimaryButton label="配置を保存" busy={isSaving} onPress={() => void savePlacement()} />}
       <ScreenLink
         href={roomId === 'demo' ? '/' : { pathname: '/rooms/[roomId]', params: { roomId } }}
         label={roomId === 'demo' ? 'ホームへ戻る' : '部屋詳細へ戻る'}

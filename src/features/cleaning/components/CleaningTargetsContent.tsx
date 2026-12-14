@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Text } from 'react-native';
 
+import { LoadingSpinner } from '../../../components/LoadingSpinner';
 import { PrimaryButton } from '../../../components/PrimaryButton';
 import type { RoomSummary } from '../../rooms/room-data';
 import type { CleaningTarget } from '../cleaning-targets';
@@ -26,12 +27,12 @@ export function CleaningTargetsContent({ targetId, children }: {
   const { state, retry } = useCleaningTargets(targetId);
 
   if (state.status === 'ready' && (!targetId || state.targets.length > 0)) return children(state.targets, state.rooms);
+  if (state.status === 'loading') return <LoadingSpinner label="清掃対象を読み込んでいます" />;
 
   return (
     <>
       <Text accessibilityLiveRegion="polite" className="text-text-primary">
-        {state.status === 'loading' ? '清掃対象を読み込み中…'
-          : state.status === 'error' ? '清掃対象を読み込めませんでした。'
+        {state.status === 'error' ? '清掃対象を読み込めませんでした。'
           : 'この清掃対象は現在利用できません。'}
       </Text>
       {state.status === 'error' && <PrimaryButton label="再試行" onPress={retry} />}

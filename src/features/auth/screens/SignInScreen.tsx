@@ -44,7 +44,6 @@ export function SignInScreen() {
       <AuthForm
         passwordAutoComplete="current-password"
         submitLabel="ログイン"
-        submittingLabel="ログイン中…"
         errorMessage={errorMessage}
         onClearError={() => setErrorMessage('')}
         onSubmit={handleSignIn}

@@ -2,6 +2,7 @@ import { Link, router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 
+import { LoadingSpinner } from '../../../components/LoadingSpinner';
 import { ScreenLayout } from '../../../components/ScreenLayout';
 import type { CleaningTarget } from '../cleaning-targets';
 import { CleaningTargetsContent } from '../components/CleaningTargetsContent';
@@ -84,12 +85,12 @@ function CleaningTargetRow({ target }: { target: CleaningTarget }) {
           hitSlop={6}
           onPress={() => void toggle()}
           className={isSaving
-            ? 'h-8 w-14 items-center justify-center rounded-lg bg-button-disabled'
+            ? 'h-8 w-14 items-center justify-center rounded-lg bg-button-primary'
             : completed
               ? 'h-8 w-14 items-center justify-center rounded-lg border border-border bg-surface active:bg-background'
               : 'h-8 w-14 items-center justify-center rounded-lg bg-button-primary active:bg-button-primary-pressed'}
         >
-          {isSaving ? <Text className="text-xs font-bold text-text-disabled">処理中</Text>
+          {isSaving ? <LoadingSpinner onButton />
             : completed ? <Text className="text-sm font-semibold text-text-secondary">戻す</Text>
             : <Text className="text-[18px] font-bold text-text-on-primary">記録</Text>}
         </Pressable>
