@@ -18,8 +18,8 @@ function noise(x, y, w, h = w) {
   const i = Math.floor(x / w), j = Math.floor(y / h);
   const sample = (a, b) => hash((a + size) % (size / w), (b + size) % (size / h));
   const mix = (a, b, t) => a + (b - a) * t * t * (3 - 2 * t);
-  const row = b => mix(sample(i, b), sample(i + 1, b), y / h - j);
-  return mix(row(j), row(j + 1), x / w - i);
+  const row = b => mix(sample(i, b), sample(i + 1, b), x / w - i);
+  return mix(row(j), row(j + 1), y / h - j);
 }
 
 function uint(n) {
