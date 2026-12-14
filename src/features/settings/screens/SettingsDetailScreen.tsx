@@ -5,7 +5,6 @@ import { RoomManagementScreen } from '../../rooms/screens/RoomManagementScreen';
 
 const titles = {
   rooms: '部屋の管理',
-  furniture: '家具の管理',
   layout: '間取りの編集',
   region: '地域設定',
 };

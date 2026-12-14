@@ -1,6 +1,5 @@
 import { Link, type Href } from 'expo-router';
 import Bell from 'lucide-react-native/icons/bell';
-import Box from 'lucide-react-native/icons/box';
 import ChevronRight from 'lucide-react-native/icons/chevron-right';
 import House from 'lucide-react-native/icons/house';
 import LayoutGrid from 'lucide-react-native/icons/layout-grid';
@@ -16,7 +15,6 @@ const sections = [
     title: '部屋・家具',
     items: [
       { label: '部屋の管理', href: '/settings/rooms', icon: House },
-      { label: '家具の管理', href: '/settings/furniture', icon: Box },
       { label: '間取りの編集', href: '/settings/layout', icon: LayoutGrid },
     ],
   },
