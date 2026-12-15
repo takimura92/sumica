@@ -146,7 +146,7 @@ export function HomeScreen() {
               )}
             </View>
             {latest && <HomeLink href="/risk-assessment" label="評価を見る" />}
-            {assessment === null && savedRoom && <HomeLink href="/environment/input" label="環境情報を入力" />}
+            {savedRoom && <HomeLink href={{ pathname: '/environment/input', params: { roomId: savedRoom.id } }} label="環境情報を入力" />}
             {unscoredFactors.length > 0 && (
               <View className="mt-2 w-full gap-1 border-t border-border pt-2">
                 <Text className="text-xs font-semibold text-text-primary">不足・未算出の要因</Text>
