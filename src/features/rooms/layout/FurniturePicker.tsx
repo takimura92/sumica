@@ -1,4 +1,4 @@
-import { Image, Pressable, View } from 'react-native';
+import { Image, Pressable, Text, View } from 'react-native';
 import { GestureDetector, usePanGesture, type NativeGesture } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -42,29 +42,32 @@ function FurnitureThumbnail({ id, onAdd, onDrop, scrollGesture }: PickerProps & 
   }));
 
   return (
-    <Animated.View style={tileStyle}>
-      <GestureDetector gesture={pan} touchAction="none">
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`${name}を部屋の中央に追加`}
-          className="size-18 items-center justify-center rounded-lg border border-border bg-surface p-2 active:bg-primary-light"
-          onPressIn={() => {
-            if (!dragging.get()) didDrag.set(false);
-          }}
-          onPress={() => {
-            if (didDrag.get()) {
-              didDrag.set(false);
-              return;
-            }
-            onAdd(id);
-          }}
-        >
-          <Image source={image} resizeMode="contain" className="size-full" pointerEvents="none" />
-        </Pressable>
-      </GestureDetector>
-      <Animated.View className="absolute inset-0 p-2" pointerEvents="none" style={previewStyle}>
-        <Image source={image} resizeMode="contain" className="size-full" />
-      </Animated.View>
+    <Animated.View className="w-18 gap-1" style={tileStyle}>
+      <View className="size-18">
+        <GestureDetector gesture={pan} touchAction="none">
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${name}を部屋の中央に追加`}
+            className="size-18 items-center justify-center rounded-lg border border-border bg-surface p-2 active:bg-primary-light"
+            onPressIn={() => {
+              if (!dragging.get()) didDrag.set(false);
+            }}
+            onPress={() => {
+              if (didDrag.get()) {
+                didDrag.set(false);
+                return;
+              }
+              onAdd(id);
+            }}
+          >
+            <Image source={image} resizeMode="contain" className="size-full" pointerEvents="none" />
+          </Pressable>
+        </GestureDetector>
+        <Animated.View className="absolute inset-0 p-2" pointerEvents="none" style={previewStyle}>
+          <Image source={image} resizeMode="contain" className="size-full" />
+        </Animated.View>
+      </View>
+      <Text className="text-center text-xs text-text-primary">{name}</Text>
     </Animated.View>
   );
 }

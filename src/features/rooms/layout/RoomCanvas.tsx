@@ -29,14 +29,14 @@ type PendingMoves = Record<string, (DragPosition & { sequence: number }) | undef
 type CanvasTouchConfig = { touchAction?: 'pan-y' };
 const canvasTouchAction = Platform.OS === 'web' ? 'pan-y' : undefined;
 
-function FurnitureSprite({ item, drag, pendingMoves, outline, image, scale }: {
+function FurnitureSprite({ item, drag, pendingMoves, outline, scale }: {
   item: FurniturePlacement;
   drag: SharedValue<DragPosition | null>;
   pendingMoves: SharedValue<PendingMoves>;
   outline?: string;
-  image: ReturnType<typeof useImage>;
   scale: number;
 }) {
+  const image = useImage(furnitureCatalog[item.catalog_id].image);
   const position = useDerivedValue(() => {
     const preview = drag.get();
     const { x, y } = preview?.id === item.id ? preview : pendingMoves.get()[item.id] ?? item;
@@ -69,11 +69,6 @@ function FurnitureSprite({ item, drag, pendingMoves, outline, image, scale }: {
 export default function RoomCanvas({ vertices, furniture, appliedMove, scrollGesture, selectedId, onSelect, onMove }: RoomCanvasProps) {
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [fill, wall, selection] = useCSSVariable(['--color-surface', '--color-text-secondary', '--color-primary-dark']);
-  const images = {
-    bed: useImage(furnitureCatalog.bed.image),
-    desk: useImage(furnitureCatalog.desk.image),
-    sofa: useImage(furnitureCatalog.sofa.image),
-  };
   const bounds = getRoomBounds(vertices);
   const viewport = fitRoom(bounds, size.width, size.height);
   const roomPath = `M ${vertices.map(({ x, y }) => `${x} ${y}`).join(' L ')} Z`;
@@ -172,7 +167,6 @@ export default function RoomCanvas({ vertices, furniture, appliedMove, scrollGes
                       item={item}
                       drag={drag}
                       pendingMoves={pendingMoves}
-                      image={images[item.catalog_id]}
                       scale={viewport.scale}
                       outline={selectedId === item.id ? String(selection) : undefined}
                     />
