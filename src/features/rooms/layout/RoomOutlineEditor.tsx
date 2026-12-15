@@ -11,7 +11,8 @@ type Outline = { vertices: RoomPoint[]; openings: RoomOpening[]; wall: number };
 type ShapePreset = typeof ROOM_SHAPE_PRESETS[number];
 type Draft = Outline & { presetId?: ShapePreset['id'] };
 
-export function RoomOutlineEditor({ initialOutline, furniture = [], existingFurniture = furniture, onApply, onCancel }: {
+export function RoomOutlineEditor({ floorMaterial, initialOutline, furniture = [], existingFurniture = furniture, onApply, onCancel }: {
+  floorMaterial: string;
   initialOutline: Outline;
   furniture?: FurniturePlacement[];
   existingFurniture?: Omit<FurniturePlacement, 'catalog_id'>[];
@@ -102,14 +103,14 @@ export function RoomOutlineEditor({ initialOutline, furniture = [], existingFurn
             <Pressable key={preset.id} accessibilityRole="button" accessibilityState={{ selected }} onPress={() => selectPreset(preset)}
               className={`w-[31%] grow items-center rounded-xl border px-2 pb-2 pt-1 ${selected
                 ? 'border-primary-dark bg-primary-light' : 'border-border bg-surface'}`}>
-              <RoomOutlinePreview vertices={preset.vertices} thumbnail />
+              <RoomOutlinePreview floorMaterial={floorMaterial} vertices={preset.vertices} thumbnail />
               <Text className={selected ? 'text-sm font-semibold text-primary-dark' : 'text-sm text-text-primary'}>{preset.label}</Text>
             </Pressable>
           );
         })}
       </View>
       <Text className="text-sm text-text-secondary">形を選び、プレビューの壁のハンドルをドラッグして調整します。</Text>
-      <RoomOutlinePreview vertices={outline.vertices} openings={attachedOpenings} furniture={visibleFurniture} selectedWall={outline.wall}
+      <RoomOutlinePreview floorMaterial={floorMaterial} vertices={outline.vertices} openings={attachedOpenings} furniture={visibleFurniture} selectedWall={outline.wall}
         drag={{ onStart: beginDrag, onMove: moveDrag, onEnd: endDrag }} />
       {outsideFurniture.length > 0 && (
         <Text accessibilityRole="alert" className="rounded-xl bg-danger-light p-3 text-sm text-text-primary">

@@ -1,4 +1,4 @@
-import { Canvas, CornerPathEffect, Group, Image, loadData, Path, RoundedRect, Skia, type SkImage } from '@shopify/react-native-skia';
+import { Canvas, CornerPathEffect, Group, Image, ImageShader, loadData, Path, RoundedRect, Skia, type SkImage } from '@shopify/react-native-skia';
 import { useEffect, useState } from 'react';
 import { Platform, Text, View } from 'react-native';
 import {
@@ -10,12 +10,14 @@ import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
 import { useCSSVariable } from 'uniwind';
 
 import { RoomLoading2D } from '../components/RoomLoading2D';
-import { furnitureCatalog, type CatalogId, type FurniturePlacement } from './furniture-catalog';
+import { flooringFor } from './flooring';
+import { furnitureCatalog, type FurniturePlacement } from './furniture-catalog';
 import { fitRoom, furnitureFitsOutline, getRoomBounds, hitFurniture, keepInsideRoom, toRoomPoint } from './layout-geometry';
 import type { RoomOpening } from './room-outline';
 import { roomOpeningDrawings } from './opening-drawing';
 
 export type RoomCanvasProps = {
+  floorMaterial?: string | null;
   vertices: readonly { x: number; y: number }[];
   openings?: RoomOpening[];
   furniture: FurniturePlacement[];
@@ -33,16 +35,16 @@ type PendingMoves = Record<string, (DragPosition & { sequence: number }) | undef
 type CanvasTouchConfig = { touchAction?: 'pan-y' };
 const canvasTouchAction = Platform.OS === 'web' ? 'pan-y' : undefined;
 
-function useFurnitureImage(id: CatalogId) {
-  const [image, setImage] = useState<SkImage | null>();
+function useLayoutImage(source: number) {
+  const [loaded, setLoaded] = useState<{ source: number; image: SkImage | null }>();
   useEffect(() => {
     let active = true;
-    void loadData(furnitureCatalog[id].image, data => Skia.Image.MakeImageFromEncoded(data))
-      .then(result => { if (active) setImage(result); })
-      .catch(() => { if (active) setImage(null); });
+    void loadData(source, data => Skia.Image.MakeImageFromEncoded(data))
+      .then(result => { if (active) setLoaded({ source, image: result }); })
+      .catch(() => { if (active) setLoaded({ source, image: null }); });
     return () => { active = false; };
-  }, [id]);
-  return image;
+  }, [source]);
+  return loaded?.source === source ? loaded.image : undefined;
 }
 
 function FurnitureSprite({ item, drag, pendingMoves, outline, image, scale }: {
@@ -82,13 +84,15 @@ function FurnitureSprite({ item, drag, pendingMoves, outline, image, scale }: {
   );
 }
 
-export default function RoomCanvas({ vertices, openings, furniture, appliedMove, scrollGesture, selectedId, onSelect, onMove }: RoomCanvasProps) {
+export default function RoomCanvas({ floorMaterial, vertices, openings, furniture, appliedMove, scrollGesture, selectedId, onSelect, onMove }: RoomCanvasProps) {
   const [size, setSize] = useState({ width: 0, height: 0 });
-  const [fill, wall, selection, doorColor] = useCSSVariable(['--color-surface', '--color-text-secondary', '--color-primary-dark', '--color-text-primary']);
+  const [fill, wall, selection, doorColor, threshold] = useCSSVariable(['--color-surface', '--color-text-secondary', '--color-primary-dark', '--color-text-primary', '--color-border']);
+  const floor = flooringFor(floorMaterial);
+  const texture = useLayoutImage(floor.image);
   const images = {
-    bed: useFurnitureImage('bed'),
-    desk: useFurnitureImage('desk'),
-    sofa: useFurnitureImage('sofa'),
+    bed: useLayoutImage(furnitureCatalog.bed.image),
+    desk: useLayoutImage(furnitureCatalog.desk.image),
+    sofa: useLayoutImage(furnitureCatalog.sofa.image),
   };
   const bounds = getRoomBounds(vertices);
   const viewport = fitRoom(bounds, size.width, size.height);
@@ -179,7 +183,7 @@ export default function RoomCanvas({ vertices, openings, furniture, appliedMove,
         >
           {!isReady && (
             <View className="absolute inset-0 items-center justify-center">
-              <RoomLoading2D />
+              <RoomLoading2D floorMaterial={floorMaterial} />
             </View>
           )}
           {isReady && (
@@ -187,15 +191,24 @@ export default function RoomCanvas({ vertices, openings, furniture, appliedMove,
               <Group transform={[{ translateX: viewport.offsetX }, { translateY: viewport.offsetY }]}>
                 <Group transform={[{ scale: viewport.scale }]}>
                   <Path path={roomPath} color={String(fill)}>
+                    {texture && (
+                      <ImageShader image={texture} tx="repeat" ty="repeat" fit="fill"
+                        rect={{ x: 0, y: 0, width: floor.repeat, height: floor.repeat }} />
+                    )}
                     <CornerPathEffect r={7} />
                   </Path>
                   <Path path={roomPath} color={String(wall)} strokeWidth={2 / viewport.scale} style="stroke">
                     <CornerPathEffect r={7} />
                   </Path>
-                  {openings && roomOpeningDrawings(vertices, openings).map(({ opening, angle, mask, path }, index) => (
+                  {openings && roomOpeningDrawings(vertices, openings).map(({ opening, angle, mask, arc, path }, index) => (
                     <Group key={opening.id ?? index} transform={[{ translateX: opening.x }, { translateY: opening.y }]}>
                       <Group transform={[{ rotate: angle }]}>
-                        <Path path={mask} color={String(fill)} />
+                        {arc ? (
+                          <>
+                            <Path path={mask} color={String(threshold)} style="stroke" strokeWidth={2 / viewport.scale} />
+                            <Path path={arc} color={String(doorColor)} opacity={0.45} style="stroke" strokeWidth={1 / viewport.scale} />
+                          </>
+                        ) : <Path path={mask} color={String(fill)} />}
                         <Path path={path} style="stroke" strokeWidth={1.6 / viewport.scale}
                           color={String(opening.structure_type === 'window' ? selection : doorColor)} />
                       </Group>

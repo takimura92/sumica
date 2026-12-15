@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
 
 import { PrimaryButton } from '../../../components/PrimaryButton';
+import { defaultFloorMaterial, floorOptions } from '../layout/flooring';
 import { furnitureFitsOutline } from '../layout/layout-geometry';
 import { RoomOutlinePreview } from '../layout/RoomOutlinePreview';
 import { RoomOutlineEditor } from '../layout/RoomOutlineEditor';
@@ -17,10 +18,6 @@ import { saveRoom, type RoomLayout } from '../room-data';
 const INPUT_CLASS = 'min-h-12 rounded-xl border border-border bg-surface px-3 text-base text-text-primary';
 const OPENING_NAMES = { window: '窓', door: 'ドア' };
 const ROOM_TYPES = ['自室', 'リビング', '寝室', '子ども部屋', 'キッチン', '洗面所', '浴室', 'トイレ', 'その他'].map(value => ({ value, label: value }));
-const FLOOR_MATERIALS = [
-  ...['フローリング', '畳', 'カーペット', 'クッションフロア', 'タイル', 'その他'].map(value => ({ value, label: value })),
-  { value: '', label: '不明' },
-];
 
 function Choice({ label, selected = false, danger = false, onPress }: { label: string; selected?: boolean; danger?: boolean; onPress: () => void }) {
   return (
@@ -37,7 +34,7 @@ export function RoomSettingsForm({ room, onSaved, onSavingChange }: {
   onSavingChange?: (saving: boolean) => void;
 }) {
   const [roomType, setRoomType] = useState(room?.room_type ?? '');
-  const [floorMaterial, setFloorMaterial] = useState(room ? room.floor_material ?? '' : 'フローリング');
+  const [floorMaterial, setFloorMaterial] = useState(room ? room.floor_material ?? '' : defaultFloorMaterial);
   const [openDropdown, setOpenDropdown] = useState<'type' | 'floor' | null>(null);
   const [vertices, setVertices] = useState<RoomPoint[] | null>(room ? room.shape_vertices : DEFAULT_ROOM_OUTLINE);
   const [editingOutline, setEditingOutline] = useState(false);
@@ -195,7 +192,7 @@ export function RoomSettingsForm({ room, onSaved, onSavingChange }: {
       <RoomSettingDropdown label="部屋の種類" placeholder="種類を選ぶ" value={roomType} options={ROOM_TYPES}
         expanded={openDropdown === 'type'} onToggle={() => toggleDropdown('type')}
         onSelect={value => { setRoomType(value); setOpenDropdown(null); }} />
-      <RoomSettingDropdown label="床材" placeholder="床材を選ぶ" value={floorMaterial} options={FLOOR_MATERIALS}
+      <RoomSettingDropdown label="床材" placeholder="床材を選ぶ" value={floorMaterial} options={floorOptions}
         expanded={openDropdown === 'floor'} onToggle={() => toggleDropdown('floor')}
         onSelect={value => { setFloorMaterial(value); setOpenDropdown(null); }} />
       <View className="gap-3" onStartShouldSetResponderCapture={() => { setOpenDropdown(null); return false; }}>
@@ -210,7 +207,7 @@ export function RoomSettingsForm({ room, onSaved, onSavingChange }: {
           }} />}
         </View>
         {editingOutline ? (
-          <RoomOutlineEditor
+          <RoomOutlineEditor floorMaterial={floorMaterial}
             initialOutline={{ vertices: vertices ?? DEFAULT_ROOM_OUTLINE, openings, wall: wallIndex }}
             furniture={room?.furniturePlacements}
             existingFurniture={room?.existingFurniture}
@@ -229,7 +226,7 @@ export function RoomSettingsForm({ room, onSaved, onSavingChange }: {
           <>
             {vertices && (
               <>
-                <RoomOutlinePreview vertices={vertices} openings={openings} furniture={room?.furniturePlacements}
+                <RoomOutlinePreview floorMaterial={floorMaterial} vertices={vertices} openings={openings} furniture={room?.furniturePlacements}
                   selectedWall={placement ? -1 : wallIndex}
                   onWallPress={placement ? placeOnWall : undefined} onOpeningPress={editOpening} onOpeningDrop={dropOpening} />
                 {!placement && openings.length > 0 && <Text className="text-sm text-text-secondary">窓・ドアは長押しして移動できます。</Text>}

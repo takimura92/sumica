@@ -48,7 +48,7 @@ export default function LayoutPreview(props: RoomCanvasProps) {
     <PreviewErrorBoundary>
       <Suspense fallback={
         <View className="aspect-square w-full items-center justify-center">
-          <RoomLoading2D />
+          <RoomLoading2D floorMaterial={props.floorMaterial} />
         </View>
       }>
         <RoomCanvas {...props} />
