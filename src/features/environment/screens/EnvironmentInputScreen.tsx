@@ -1,25 +1,19 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import { Pressable, Text, TextInput, View } from 'react-native';
+import { Text, TextInput, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
 import { LoadingSpinner } from '../../../components/LoadingSpinner';
 import { PrimaryButton } from '../../../components/PrimaryButton';
+import { RoomSelector } from '../../../components/RoomSelector';
 import { ScreenLayout } from '../../../components/ScreenLayout';
 import { ScreenLink } from '../../../components/ScreenLink';
 import { useAuth } from '../../auth/AuthProvider';
 import { listRooms, type RoomSummary } from '../../rooms/room-data';
-import { getIndoorReadingStatus, getLatestIndoorReading, saveIndoorReading, type IndoorReading } from '../indoor-readings';
+import { getLatestIndoorReading, saveIndoorReading, type IndoorReading } from '../indoor-readings';
 import { validateIndoorReading } from '../validate-indoor-reading';
 
 const MEASUREMENT_DATE = new Intl.DateTimeFormat('ja-JP', { dateStyle: 'medium', timeStyle: 'short' });
-
-function elapsedLabel(minutes: number | null): string {
-  if (minutes === null) return '経過時間を確認できません';
-  if (minutes < 60) return `測定から${minutes}分`;
-  if (minutes < 1440) return `測定から${Math.floor(minutes / 60)}時間`;
-  return `測定から${Math.floor(minutes / 1440)}日`;
-}
 
 export function EnvironmentInputScreen({ initialRoomId }: { initialRoomId?: string }) {
   const { session, isLoading: isAuthLoading } = useAuth();
@@ -85,6 +79,12 @@ export function EnvironmentInputScreen({ initialRoomId }: { initialRoomId?: stri
     return () => { readingRequest.current++; };
   }, [reloadReading]));
 
+  function updateTemperature(value: string) {
+    setTemperatureText(value);
+    setInputError(null);
+    setSaveMessage(null);
+  }
+
   async function handleSave() {
     if (isSavingRef.current) return;
     setInputError(null);
@@ -96,11 +96,8 @@ export function EnvironmentInputScreen({ initialRoomId }: { initialRoomId?: stri
     isSavingRef.current = true;
     setIsSaving(true);
     try {
-      const saved = await saveIndoorReading(selectedRoom.id, values.temperature, values.humidity);
-      readingRequest.current++;
-      setLatest(saved);
-      setReadingLoading(false);
-      setReadingError(false);
+      await saveIndoorReading(selectedRoom.id, values.temperature, values.humidity);
+      reloadReading();
       setSaveMessage('室内環境の測定値を保存しました。');
     } catch {
       setInputError('測定値を保存できませんでした。通信状態と部屋の登録を確認して、もう一度お試しください。');
@@ -109,8 +106,6 @@ export function EnvironmentInputScreen({ initialRoomId }: { initialRoomId?: stri
       setIsSaving(false);
     }
   }
-
-  const status = getIndoorReadingStatus(latest);
 
   return <ScreenLayout title="室内環境情報の入力" align="top" keyboardShouldPersistTaps="handled">
     {isAuthLoading ? <LoadingSpinner label="ログイン状態を確認しています" /> : null}
@@ -125,25 +120,20 @@ export function EnvironmentInputScreen({ initialRoomId }: { initialRoomId?: stri
       <View className="gap-2">
         <Text className="text-base font-semibold text-text-primary">対象の部屋：{selectedRoom?.name ?? '未選択'}</Text>
         {!selectedRoom ? <Text accessibilityRole="alert" className="text-base text-text-primary">対象の部屋が見つかりません。部屋を選択してください。</Text> : null}
-        {rooms.length > 1 || !selectedRoom ? <View accessibilityRole="radiogroup" className="flex-row flex-wrap gap-2">
-          {rooms.map(room => <Pressable key={room.id} accessibilityRole="radio" accessibilityState={{ checked: room.id === selectedRoomId, disabled: isSaving }} disabled={isSaving} onPress={() => {
-            setSelectedRoomId(room.id);
-            setInputError(null);
-            setSaveMessage(null);
-          }} className={room.id === selectedRoomId
-            ? 'min-h-11 justify-center rounded-xl border border-primary bg-primary-light px-4'
-            : 'min-h-11 justify-center rounded-xl border border-border bg-surface px-4'}>
-            <Text className="text-base font-medium text-text-primary">{room.name}</Text>
-          </Pressable>)}
-        </View> : null}
+        <RoomSelector rooms={rooms} selectedRoomId={selectedRoomId} disabled={isSaving} onSelect={id => {
+          setSelectedRoomId(id);
+          setInputError(null);
+          setSaveMessage(null);
+        }} />
       </View>
       <View className="gap-3 rounded-xl border border-border bg-surface p-4">
         <Text className="text-base font-semibold text-text-primary">新しい測定値</Text>
-        <Text className="text-base text-text-primary">室内温度（℃）</Text>
-        <TextInput accessibilityLabel="室内温度（℃）" value={temperatureText} onChangeText={value => { setTemperatureText(value); setInputError(null); setSaveMessage(null); }} keyboardType="decimal-pad" inputMode="decimal" placeholder="例：23.5" placeholderTextColor={placeholderColor} editable={!isSaving} className="min-h-14 rounded-xl border border-border bg-background px-4 text-base text-text-primary" />
+        <Text className="text-base text-text-primary">室内温度</Text>
+        <TextInput accessibilityLabel="室内温度（℃）" value={temperatureText} onChangeText={updateTemperature}
+          autoCorrect={false} placeholder="例：23.5" placeholderTextColor={placeholderColor}
+          editable={!isSaving} className="min-h-14 rounded-xl border border-border bg-background px-4 text-base text-text-primary" />
         <Text className="text-base text-text-primary">室内の湿度（%）</Text>
         <TextInput accessibilityLabel="室内の湿度（%）" value={humidityText} onChangeText={value => { setHumidityText(value); setInputError(null); setSaveMessage(null); }} keyboardType="decimal-pad" inputMode="decimal" placeholder="例：55.5" placeholderTextColor={placeholderColor} editable={!isSaving} className="min-h-14 rounded-xl border border-border bg-background px-4 text-base text-text-primary" />
-        <Text className="text-sm text-text-secondary">測定日時：保存時の現在日時</Text>
         {inputError ? <Text accessibilityRole="alert" className="rounded-xl bg-danger-light p-3 text-base text-text-primary">{inputError}</Text> : null}
         <PrimaryButton label="測定値を保存" disabled={!selectedRoom} busy={isSaving} onPress={() => void handleSave()} />
         {saveMessage ? <Text accessibilityLiveRegion="polite" className="text-base text-text-primary">{saveMessage}</Text> : null}
@@ -155,12 +145,11 @@ export function EnvironmentInputScreen({ initialRoomId }: { initialRoomId?: stri
           <Text accessibilityRole="alert" className="text-base text-text-primary">最新の測定値を取得できませんでした。</Text>
           <PrimaryButton label="測定値を再読み込み" compact onPress={reloadReading} />
         </> : null}
-        {!readingLoading && !readingError && !status.hasReading ? <Text className="text-base text-text-secondary">この部屋の測定値は未登録です。</Text> : null}
+        {!readingLoading && !readingError && !latest ? <Text className="text-base text-text-secondary">この部屋の測定値は未登録です。</Text> : null}
         {!readingLoading && !readingError && latest ? <>
           <Text className="text-base text-text-primary">室内温度：{latest.temperature === null ? '未登録' : `${latest.temperature} ℃`}</Text>
           <Text className="text-base text-text-primary">室内の湿度：{latest.humidity === null ? '未登録' : `${latest.humidity} %`}</Text>
           <Text className="text-base text-text-primary">測定日時：{MEASUREMENT_DATE.format(new Date(latest.measured_at))}</Text>
-          <Text className="text-sm text-text-secondary">{elapsedLabel(status.elapsedMinutes)}・有効期間は未設定です</Text>
         </> : null}
       </View>
     </> : null}

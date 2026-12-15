@@ -1,8 +1,9 @@
 import { Link, router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
 import { LoadingSpinner } from '../../../components/LoadingSpinner';
+import { RoomSelector } from '../../../components/RoomSelector';
 import { ScreenLayout } from '../../../components/ScreenLayout';
 import type { CleaningTarget } from '../cleaning-targets';
 import { CleaningTargetsContent } from '../components/CleaningTargetsContent';
@@ -133,24 +134,10 @@ export function CleaningScreen() {
             <>
               {selectedRoom ? (
                 <>
-                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2">
-                    {rooms.map(room => {
-                      const selected = room.id === selectedRoom.id;
-                      return (
-                        <Pressable key={room.id}
-                          accessibilityRole="button" accessibilityState={{ selected }}
-                          className={selected
-                            ? 'min-h-11 justify-center rounded-full border border-primary bg-primary-light px-4'
-                            : 'min-h-11 justify-center rounded-full border border-border bg-surface px-4 active:bg-primary-light'}
-                          onPress={() => {
-                            setSelectedRoomId(room.id);
-                            if (furnitureId) router.setParams({ furnitureId: '' });
-                          }}>
-                          <Text className={selected ? 'text-sm font-bold text-primary-dark' : 'text-sm font-medium text-text-primary'}>{room.name}</Text>
-                        </Pressable>
-                      );
-                    })}
-                  </ScrollView>
+                  <RoomSelector rooms={rooms} selectedRoomId={selectedRoom.id} onSelect={id => {
+                    setSelectedRoomId(id);
+                    if (furnitureId) router.setParams({ furnitureId: '' });
+                  }} />
                   <Text accessibilityRole="header" className="text-base font-bold text-text-primary">{selectedRoom.name}</Text>
                   {furnitureId && !selectedFurniture && (
                     <Text className="text-sm text-text-primary">選んだ家具の清掃対象を取得できませんでした。</Text>

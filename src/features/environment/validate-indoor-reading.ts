@@ -6,14 +6,19 @@ function parseDecimal(value: string): number | null {
 }
 
 export function validateIndoorReading(temperatureText: string, humidityText: string):
-  | { ok: true; temperature: number; humidity: number }
+  | { ok: true; temperature: number | null; humidity: number | null }
   | { ok: false; error: string } {
-  if (!temperatureText.trim()) return { ok: false, error: '室内温度を入力してください。' };
-  if (!humidityText.trim()) return { ok: false, error: '室内湿度を入力してください。' };
-  const temperature = parseDecimal(temperatureText);
-  if (temperature === null) return { ok: false, error: '室内温度は有限の数値で入力してください。' };
-  const humidity = parseDecimal(humidityText);
-  if (humidity === null) return { ok: false, error: '室内湿度は有限の数値で入力してください。' };
-  if (humidity < 0 || humidity > 100) return { ok: false, error: '室内湿度は0～100%で入力してください。' };
+  const hasTemperature = !!temperatureText.trim();
+  const hasHumidity = !!humidityText.trim();
+  if (!hasTemperature && !hasHumidity) return { ok: false, error: '室内温度か室内湿度のどちらかを入力してください。' };
+
+  const temperature = hasTemperature ? parseDecimal(temperatureText) : null;
+  if (hasTemperature && (temperature === null || temperature < -50 || temperature > 100)) {
+    return { ok: false, error: '室内温度は-50～100℃で入力してください。' };
+  }
+  const humidity = hasHumidity ? parseDecimal(humidityText) : null;
+  if (hasHumidity && (humidity === null || humidity < 0 || humidity > 100)) {
+    return { ok: false, error: '室内湿度は0～100%で入力してください。' };
+  }
   return { ok: true, temperature, humidity };
 }
