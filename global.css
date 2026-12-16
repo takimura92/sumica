@@ -2,6 +2,18 @@
 @import 'uniwind';
 
 @theme static {
+  --color-furniture-white: #f6f3ea;
+  --color-furniture-black: #393c44;
+  --color-furniture-gray: #93999f;
+  --color-furniture-brown: #966344;
+  --color-furniture-oak: #d5a36b;
+  --color-furniture-sand: #dac6a2;
+  --color-furniture-red: #c54943;
+  --color-furniture-pink: #e99da9;
+  --color-furniture-blue: #446bb0;
+  --color-furniture-sky: #8cc9df;
+  --color-furniture-green: #689875;
+
   --color-primary: #70B878;
   --color-primary-light: #EAF3E7;
   --color-primary-dark: #356B40;

@@ -1,4 +1,4 @@
-import { Canvas, CornerPathEffect, Group, Image, Path, RoundedRect, useImage } from '@shopify/react-native-skia';
+import { BlendColor, Canvas, CornerPathEffect, Group, Image, Path, RoundedRect, useImage } from '@shopify/react-native-skia';
 import { useEffect, useState } from 'react';
 import { Platform, View } from 'react-native';
 import {
@@ -36,7 +36,11 @@ function FurnitureSprite({ item, drag, pendingMoves, outline, scale }: {
   outline?: string;
   scale: number;
 }) {
-  const image = useImage(furnitureCatalog[item.catalog_id].image);
+  const asset = furnitureCatalog[item.catalog_id];
+  const image = useImage(asset.image);
+  const details = useImage(asset.details);
+  const tint = useCSSVariable(`--color-furniture-${item.color}`);
+  const recolor = item.color !== asset.color && details && typeof tint === 'string';
   const position = useDerivedValue(() => {
     const preview = drag.get();
     const { x, y } = preview?.id === item.id ? preview : pendingMoves.get()[item.id] ?? item;
@@ -44,11 +48,15 @@ function FurnitureSprite({ item, drag, pendingMoves, outline, scale }: {
   });
   const x = -item.width / 2;
   const y = -item.depth / 2;
+  const frame = { x, y, width: item.width, height: item.depth };
 
   return (
     <Group transform={position}>
       <Group transform={[{ rotate: item.rotation * Math.PI / 180 }]}>
-        <Image image={image} x={x} y={y} width={item.width} height={item.depth} fit="fill" />
+        <Image image={image} {...frame} fit="fill">
+          {recolor && <BlendColor color={tint} mode="srcIn" />}
+        </Image>
+        {recolor && <Image image={details} {...frame} fit="fill" />}
         {outline && (
           <RoundedRect
             x={x - 3 / scale}

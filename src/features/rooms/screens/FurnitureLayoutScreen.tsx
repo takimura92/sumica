@@ -1,10 +1,11 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useRef, useState, type ComponentRef } from 'react';
-import { Image, Platform, Pressable, Text, View } from 'react-native';
+import { Platform, Pressable, Text, View } from 'react-native';
 import { GestureHandlerRootView, useNativeGesture } from 'react-native-gesture-handler';
 
 import { ScreenLayout } from '../../../components/ScreenLayout';
 import { ScreenLink } from '../../../components/ScreenLink';
+import { FurnitureColorPicker, FurniturePreview } from '../layout/FurnitureColorPicker';
 import { FurniturePicker } from '../layout/FurniturePicker';
 import { furnitureCatalog, placeFurniture, type CatalogId, type FurniturePlacement } from '../layout/furniture-catalog';
 import { fitRoom, getRoomBounds, keepInsideRoom, toRoomPoint } from '../layout/layout-geometry';
@@ -91,7 +92,9 @@ function FurnitureLayoutEditor() {
   function addFurniture(catalogId: CatalogId, x = bounds.width / 2, y = bounds.depth / 2) {
     const id = `${catalogId}-${++nextId.current}`;
     const item = keepInsideRoom(placeFurniture(id, catalogId, x, y), bounds);
-    setFurniture(items => [...items, item]);
+    const isRug = catalogId === 'roundRug' || catalogId === 'rugBeige';
+    setFurniture(items => isRug ? [item, ...items] : [...items, item]);
+    setShowFurniturePicker(false);
     setSelectedId(id);
   }
 
@@ -158,10 +161,16 @@ function FurnitureLayoutEditor() {
                 : 'size-16 items-center justify-center rounded-xl border border-border bg-background p-2'}
               onPress={() => setSelectedId(item.id)}
             >
-              <Image source={furnitureCatalog[item.catalog_id].image} resizeMode="contain" className="size-full" />
+              <FurniturePreview item={item} />
             </Pressable>
           ))}
         </View>
+        {selected && (
+          <FurnitureColorPicker
+            value={selected.color}
+            onChange={color => changeSelected(item => ({ ...item, color }))}
+          />
+        )}
         {selected && (
             <View className="flex-row flex-wrap gap-2 border-t border-border pt-3">
               <EditorButton label="90°回転" onPress={() => changeSelected(item => ({
