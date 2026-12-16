@@ -80,17 +80,18 @@ function FurnitureLayoutEditor({ roomId, vertices, openings, room }: {
   room?: RoomLayout;
 }) {
   const bounds = getRoomBounds(vertices);
-  const [feedback, setFeedback] = useState('');
-  const [layout, setLayout] = useState(() => ({ appliedMove: 0, furniture: roomId === 'demo' ? [
+  const [layout, setLayout] = useState(() => ({ appliedMove: 0, feedback: '', furniture: roomId === 'demo' ? [
     placeFurniture('bed-0', 'bed', 78, 125),
     placeFurniture('desk-0', 'desk', 308, 68),
     placeFurniture('sofa-0', 'sofa', 254, 312),
   ] : room?.furniturePlacements ?? [] }));
-  const { furniture, appliedMove } = layout;
+  const { furniture, appliedMove, feedback } = layout;
   const nativeScrollGesture = useNativeGesture({});
   const scrollGesture = Platform.OS === 'web' ? undefined : nativeScrollGesture;
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [showFurniturePicker, setShowFurniturePicker] = useState(false);
+  const loadingCatalog = useRef(false);
+  const [isCatalogLoading, setIsCatalogLoading] = useState(false);
   const [availableIds, setAvailableIds] = useState<CatalogId[]>();
   const roomView = useRef<ComponentRef<typeof View>>(null);
   const nextId = useRef(0);
@@ -103,6 +104,7 @@ function FurnitureLayoutEditor({ roomId, vertices, openings, room }: {
   const moveFurniture = useCallback((id: string, x: number, y: number, sequence: number) => {
     if (saving.current) return;
     setLayout(current => ({
+      ...current,
       appliedMove: sequence,
       furniture: current.furniture.map(item => item.id === id ? { ...item, x, y } : item),
     }));
@@ -113,15 +115,25 @@ function FurnitureLayoutEditor({ roomId, vertices, openings, room }: {
     setLayout(current => ({ ...current, furniture: update(current.furniture) }));
   }
 
+  function setFeedback(message: string) {
+    setLayout(current => ({ ...current, feedback: message }));
+  }
+
   function changeSelected(update: (item: FurniturePlacement) => FurniturePlacement) {
-    if (!selected) return;
-    const updated = keepInsideRoom(update(selected), bounds);
-    if (!furnitureFitsOutline(updated, vertices)) {
-      setFeedback('この位置では家具が壁に収まりません。位置を変えてからお試しください。');
-      return;
-    }
-    setFeedback('');
-    setFurniture(items => items.map(item => item.id === selected.id ? updated : item));
+    if (saving.current || !selectedId) return;
+    setLayout(current => {
+      const item = current.furniture.find(item => item.id === selectedId);
+      if (!item) return current;
+      const updated = keepInsideRoom(update(item), bounds);
+      if (!furnitureFitsOutline(updated, vertices)) {
+        return { ...current, feedback: 'この位置では家具が壁に収まりません。位置を変えてからお試しください。' };
+      }
+      return {
+        ...current,
+        feedback: '',
+        furniture: current.furniture.map(item => item.id === selectedId ? updated : item),
+      };
+    });
   }
 
   function resizeSelected(step: number) {
@@ -151,12 +163,15 @@ function FurnitureLayoutEditor({ roomId, vertices, openings, room }: {
   }
 
   async function toggleFurniturePicker() {
+    if (loadingCatalog.current || saving.current) return;
     if (showFurniturePicker) {
       setShowFurniturePicker(false);
       return;
     }
     setFeedback('');
     if (room) {
+      loadingCatalog.current = true;
+      setIsCatalogLoading(true);
       try {
         const ids = await listActiveFurnitureCatalogIds();
         setAvailableIds(ids);
@@ -167,13 +182,16 @@ function FurnitureLayoutEditor({ roomId, vertices, openings, room }: {
       } catch {
         setFeedback('家具一覧を取得できませんでした。もう一度お試しください。');
         return;
+      } finally {
+        loadingCatalog.current = false;
+        setIsCatalogLoading(false);
       }
     }
     setShowFurniturePicker(true);
   }
 
   async function savePlacement() {
-    if (!room || saving.current) return;
+    if (!room || saving.current || loadingCatalog.current) return;
     const outside = furniture.find(item => !furnitureFitsOutline(item, vertices));
     if (outside) {
       setSelectedId(outside.id);
@@ -236,7 +254,8 @@ function FurnitureLayoutEditor({ roomId, vertices, openings, room }: {
       <View className="z-10 items-start gap-2" pointerEvents={isSaving ? 'none' : 'auto'}>
         <Pressable
           accessibilityRole="button"
-          accessibilityState={{ expanded: showFurniturePicker }}
+          accessibilityState={{ expanded: showFurniturePicker, busy: isCatalogLoading, disabled: isCatalogLoading }}
+          disabled={isCatalogLoading}
           onPress={() => void toggleFurniturePicker()}
           className="min-h-12 flex-row items-center gap-2 rounded-xl border border-border bg-surface px-4 py-2 active:bg-primary-light"
         >
@@ -244,7 +263,7 @@ function FurnitureLayoutEditor({ roomId, vertices, openings, room }: {
             {showFurniturePicker ? '−' : '+'}
           </Text>
           <Text className="font-semibold text-primary-dark">
-            {showFurniturePicker ? '家具一覧を閉じる' : '家具を追加'}
+            {isCatalogLoading ? '家具一覧を読み込み中…' : showFurniturePicker ? '家具一覧を閉じる' : '家具を追加'}
           </Text>
         </Pressable>
         {showFurniturePicker && <FurniturePicker availableIds={availableIds} onAdd={addFurniture} onDrop={dropFurniture} scrollGesture={scrollGesture} />}
@@ -297,7 +316,7 @@ function FurnitureLayoutEditor({ roomId, vertices, openings, room }: {
         )}
       </View>
       {!!saveError && <Text accessibilityRole="alert" className="rounded-xl bg-danger-light p-3 text-text-primary">{saveError}</Text>}
-      {room && <PrimaryButton label="配置を保存" busy={isSaving} onPress={() => void savePlacement()} />}
+      {room && <PrimaryButton label="配置を保存" busy={isSaving} disabled={isCatalogLoading} onPress={() => void savePlacement()} />}
       <ScreenLink
         href={roomId === 'demo' ? '/' : { pathname: '/rooms/[roomId]', params: { roomId } }}
         label={roomId === 'demo' ? 'ホームへ戻る' : '部屋詳細へ戻る'}
