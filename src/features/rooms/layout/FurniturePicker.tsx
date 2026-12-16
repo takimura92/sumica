@@ -8,6 +8,7 @@ import { Skeleton, SkeletonBlock } from '../../../components/Skeleton';
 import { furnitureCatalog, type CatalogId } from './furniture-catalog';
 
 type PickerProps = {
+  availableIds?: readonly CatalogId[];
   scrollGesture: NativeGesture | undefined;
   onAdd: (id: CatalogId) => void;
   onDrop: (id: CatalogId, windowX: number, windowY: number) => void;
@@ -101,10 +102,10 @@ function FurnitureThumbnail({ id, onAdd, onDrop, scrollGesture }: PickerProps & 
   );
 }
 
-export function FurniturePicker({ onAdd, onDrop, scrollGesture }: PickerProps) {
+export function FurniturePicker({ onAdd, onDrop, scrollGesture, availableIds = catalogIds }: PickerProps) {
   return (
     <View className="z-10 flex-row flex-wrap gap-2">
-      {catalogIds.map(id => (
+      {availableIds.map(id => (
         <FurnitureThumbnail key={id} id={id} onAdd={onAdd} onDrop={onDrop} scrollGesture={scrollGesture} />
       ))}
     </View>

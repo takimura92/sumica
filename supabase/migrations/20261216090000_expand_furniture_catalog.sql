@@ -73,8 +73,8 @@ begin
     if item.id is null then
       select id into strict catalog_uuid from public.furniture_catalog
       where furniture_type = item.catalog_id and is_active;
-      insert into public.furniture (room_id, catalog_id, name, color, x, y, width, depth, rotation)
-      values (p_room_id, catalog_uuid, item.name, item.color, item.x, item.y, item.width, item.depth, item.rotation);
+      insert into public.furniture (room_id, catalog_id, name, color, x, y, width, depth, rotation, created_at)
+      values (p_room_id, catalog_uuid, item.name, item.color, item.x, item.y, item.width, item.depth, item.rotation, clock_timestamp());
     else
       update public.furniture as placed
       set color = item.color, x = item.x, y = item.y, width = item.width, depth = item.depth, rotation = item.rotation

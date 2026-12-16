@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Image, Pressable, Text, View } from 'react-native';
+import { Image, Platform, Pressable, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
 import { furnitureCatalog, furnitureColors, type FurnitureColor, type FurniturePlacement } from './furniture-catalog';
@@ -52,6 +52,11 @@ export function FurnitureColorPicker({ value, onChange }: {
             accessibilityLabel={furnitureColors[color]}
             accessibilityState={{ checked: value === color }}
             onPress={() => onChange(color)}
+            onKeyDown={Platform.OS === 'web' ? event => {
+              if (!('key' in event) || event.key !== ' ') return;
+              event.preventDefault();
+              if (!('repeat' in event) || !event.repeat) onChange(color);
+            } : undefined}
             className={value === color
               ? 'size-11 items-center justify-center rounded-full border-2 border-primary-dark'
               : 'size-11 items-center justify-center rounded-full active:bg-primary-light'}

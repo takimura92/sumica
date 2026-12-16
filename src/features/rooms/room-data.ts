@@ -1,5 +1,5 @@
 import { supabase } from '../../lib/supabase';
-import { furnitureCatalog, isRug, type CatalogId, type FurniturePlacement } from './layout/furniture-catalog';
+import { furnitureCatalog, orderFurnitureLayers, type CatalogId, type FurniturePlacement } from './layout/furniture-catalog';
 import type { RoomOpening, RoomPoint } from './layout/room-outline';
 
 export type RoomSummary = { id: string; name: string; room_type: string };
@@ -30,10 +30,18 @@ export async function listRooms(signal?: AbortSignal): Promise<RoomSummary[]> {
   return data;
 }
 
+export async function listActiveFurnitureCatalogIds(): Promise<CatalogId[]> {
+  const { data, error } = await roomClient().from('furniture_catalog').select('furniture_type').eq('is_active', true);
+  if (error) throw error;
+  return data.flatMap(({ furniture_type }) =>
+    Object.hasOwn(furnitureCatalog, furniture_type) ? [furniture_type as CatalogId] : [],
+  );
+}
+
 export async function loadRoom(id: string): Promise<RoomLayout> {
   const { data, error } = await roomClient().from('rooms')
     .select('id,name,room_type,updated_at,shape_vertices,floor_material,furniture_configured_at,room_structures(id,structure_type,x,y,width,depth,rotation),furniture(id,name,color,x,y,width,depth,rotation,furniture_catalog(furniture_type))')
-    .is('furniture.deleted_at', null).order('created_at', { referencedTable: 'furniture' })
+    .is('furniture.deleted_at', null).order('created_at', { referencedTable: 'furniture' }).order('id', { referencedTable: 'furniture' })
     .eq('id', id).is('deleted_at', null).single();
   if (error) throw error;
   const { furniture, furniture_configured_at, ...room } = data;
@@ -42,10 +50,10 @@ export async function loadRoom(id: string): Promise<RoomLayout> {
     const defaultColor = type && furnitureCatalog[type]?.color;
     return { ...item, color: item.color ?? defaultColor ?? 'white' as const };
   });
-  const furniturePlacements = savedFurniture.flatMap(({ furniture_catalog, ...item }) => {
+  const furniturePlacements = orderFurnitureLayers(savedFurniture.flatMap(({ furniture_catalog, ...item }) => {
     const type = furniture_catalog?.furniture_type;
     return type && Object.hasOwn(furnitureCatalog, type) ? [{ ...item, catalog_id: type as CatalogId }] : [];
-  }).sort((a, b) => Number(isRug(b.catalog_id)) - Number(isRug(a.catalog_id)));
+  }));
   return {
     ...room,
     isFurnitureConfigured: Boolean(furniture_configured_at) || furniture.length > 0,

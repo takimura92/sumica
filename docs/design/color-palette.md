@@ -21,6 +21,24 @@
 | `dangerLight` | `#F8ECE9` | 注意・警告の背景 |
 | `unknown` | `#A1A8B0` | リスク評価不能・情報不足 |
 
+## 家具の色選択
+
+`furniture-*` は、家具の色見本と利用者が選択した家具の表示色に使う。
+
+| CSSトークン | カラーコード |
+| --- | --- |
+| `furniture-white` | `#f6f3ea` |
+| `furniture-black` | `#393c44` |
+| `furniture-gray` | `#93999f` |
+| `furniture-brown` | `#966344` |
+| `furniture-oak` | `#d5a36b` |
+| `furniture-sand` | `#dac6a2` |
+| `furniture-red` | `#c54943` |
+| `furniture-pink` | `#e99da9` |
+| `furniture-blue` | `#446bb0` |
+| `furniture-sky` | `#8cc9df` |
+| `furniture-green` | `#689875` |
+
 ## 使用ルール
 
 - 画面は白・ライトグレーを基調にし、`primary` はアクセントに使う。カードとモーダルは `surface`、枠線は `border` を使い、グラデーションや影の多用を避ける。
