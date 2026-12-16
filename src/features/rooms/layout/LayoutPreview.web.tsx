@@ -2,6 +2,7 @@ import { LoadSkiaWeb } from '@shopify/react-native-skia/lib/module/web';
 import { Component, lazy, Suspense, type PropsWithChildren } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
+import { RoomLoading2D } from '../components/RoomLoading2D';
 import type { RoomCanvasProps } from './RoomCanvas';
 
 declare function __prefetchImport(path: string): void;
@@ -45,7 +46,11 @@ class PreviewErrorBoundary extends Component<PropsWithChildren, { failed: boolea
 export default function LayoutPreview(props: RoomCanvasProps) {
   return (
     <PreviewErrorBoundary>
-      <Suspense fallback={<Text className="text-text-primary">プレビューを読み込み中です</Text>}>
+      <Suspense fallback={
+        <View className="aspect-square w-full items-center justify-center">
+          <RoomLoading2D floorMaterial={props.floorMaterial} />
+        </View>
+      }>
         <RoomCanvas {...props} />
       </Suspense>
     </PreviewErrorBoundary>

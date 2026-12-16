@@ -185,6 +185,10 @@ export const furnitureCatalog = {
 
 export type CatalogId = keyof typeof furnitureCatalog;
 
+export function isRug(id: CatalogId) {
+  return id === 'roundRug' || id === 'rugBeige';
+}
+
 export type FurniturePlacement = {
   id: string;
   catalog_id: CatalogId;

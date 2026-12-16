@@ -6,7 +6,7 @@ import { furnitureCatalog, furnitureColors, type FurnitureColor, type FurnitureP
 
 const colors = Object.keys(furnitureColors) as FurnitureColor[];
 
-export function FurniturePreview({ item }: { item: FurniturePlacement }) {
+export function FurniturePreview({ item, resizeMode = 'contain' }: { item: FurniturePlacement; resizeMode?: 'contain' | 'stretch' }) {
   const asset = furnitureCatalog[item.catalog_id];
   const tint = useCSSVariable(`--color-furniture-${item.color}`);
   const [detailsLoaded, setDetailsLoaded] = useState(false);
@@ -14,11 +14,11 @@ export function FurniturePreview({ item }: { item: FurniturePlacement }) {
 
   return (
     <View className="relative size-full" pointerEvents="none">
-      <Image source={asset.image} resizeMode="contain" className="size-full" tintColor={recolor ? tint : undefined} />
+      <Image source={asset.image} resizeMode={resizeMode} className="size-full" tintColor={recolor ? tint : undefined} />
       <View className={recolor ? 'absolute inset-0' : 'absolute inset-0 opacity-0'}>
         <Image
           source={asset.details}
-          resizeMode="contain"
+          resizeMode={resizeMode}
           className="size-full"
           onLoad={() => setDetailsLoaded(true)}
         />

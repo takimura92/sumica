@@ -35,7 +35,7 @@ export function SignOutScreen() {
         </Text>
       )}
       <PrimaryButton
-        label={isSubmitting ? 'ログアウト中…' : 'ログアウトする'}
+        label="ログアウトする"
         disabled={!session || isSubmitting}
         busy={isSubmitting}
         onPress={signOut}

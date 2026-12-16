@@ -1,10 +1,12 @@
-import { PendingScreen } from '../../../components/PendingScreen';
+import { ScreenLayout } from '../../../components/ScreenLayout';
 import { ScreenLink } from '../../../components/ScreenLink';
+import { RoomSettingsForm } from '../components/RoomSettingsForm';
 
 export function CreateRoomScreen() {
   return (
-    <PendingScreen title="部屋登録" backTo="/" backLabel="ホームへ戻る">
-      <ScreenLink href="/rooms/templates" label="テンプレート選択" />
-    </PendingScreen>
+    <ScreenLayout title="部屋登録" align="top" keyboardShouldPersistTaps="handled">
+      <RoomSettingsForm />
+      <ScreenLink href="/settings/rooms" label="部屋の管理へ" dismissTo />
+    </ScreenLayout>
   );
 }

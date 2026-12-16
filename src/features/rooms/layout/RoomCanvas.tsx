@@ -1,6 +1,6 @@
-import { BlendColor, Canvas, CornerPathEffect, Group, Image, Path, RoundedRect, useImage } from '@shopify/react-native-skia';
+import { BlendColor, Canvas, CornerPathEffect, Group, Image, ImageShader, loadData, Path, RoundedRect, Skia, type SkImage } from '@shopify/react-native-skia';
 import { useEffect, useState } from 'react';
-import { Platform, View } from 'react-native';
+import { Platform, Text, View } from 'react-native';
 import {
   GestureDetector, GestureStateManager,
   useCompetingGestures, usePanGesture, useTapGesture, type NativeGesture,
@@ -9,11 +9,17 @@ import { useDerivedValue, useSharedValue, type SharedValue } from 'react-native-
 import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
 import { useCSSVariable } from 'uniwind';
 
-import { furnitureCatalog, type FurniturePlacement } from './furniture-catalog';
-import { fitRoom, getRoomBounds, hitFurniture, keepInsideRoom, toRoomPoint } from './layout-geometry';
+import { RoomLoading2D } from '../components/RoomLoading2D';
+import { flooringFor } from './flooring';
+import { furnitureCatalog, type CatalogId, type FurniturePlacement } from './furniture-catalog';
+import { fitRoom, furnitureFitsOutline, getRoomBounds, hitFurniture, keepInsideRoom, toRoomPoint } from './layout-geometry';
+import type { RoomOpening } from './room-outline';
+import { roomOpeningDrawings } from './opening-drawing';
 
 export type RoomCanvasProps = {
+  floorMaterial?: string | null;
   vertices: readonly { x: number; y: number }[];
+  openings?: RoomOpening[];
   furniture: FurniturePlacement[];
   appliedMove: number;
   scrollGesture: NativeGesture | undefined;
@@ -29,18 +35,52 @@ type PendingMoves = Record<string, (DragPosition & { sequence: number }) | undef
 type CanvasTouchConfig = { touchAction?: 'pan-y' };
 const canvasTouchAction = Platform.OS === 'web' ? 'pan-y' : undefined;
 
-function FurnitureSprite({ item, drag, pendingMoves, outline, scale }: {
+function useLayoutImage(source: number) {
+  const [loaded, setLoaded] = useState<{ source: number; image: SkImage | null }>();
+  useEffect(() => {
+    let active = true;
+    void loadData(source, data => Skia.Image.MakeImageFromEncoded(data))
+      .then(result => { if (active) setLoaded({ source, image: result }); })
+      .catch(() => { if (active) setLoaded({ source, image: null }); });
+    return () => { active = false; };
+  }, [source]);
+  return loaded?.source === source ? loaded.image : undefined;
+}
+
+type FurnitureImages = { image: SkImage | null; details: SkImage | null };
+
+function useFurnitureImages(furniture: FurniturePlacement[]) {
+  const [images, setImages] = useState<Partial<Record<CatalogId, FurnitureImages>>>({});
+  useEffect(() => {
+    const missing = [...new Set(furniture.map(item => item.catalog_id))].filter(id => !images[id]);
+    if (!missing.length) return;
+    let active = true;
+    const load = (source: number) => loadData(source, data => Skia.Image.MakeImageFromEncoded(data))
+      .catch(() => null);
+    void Promise.all(missing.map(async id => {
+      const asset = furnitureCatalog[id];
+      const [image, details] = await Promise.all([load(asset.image), load(asset.details)]);
+      return [id, { image, details }] as const;
+    })).then(entries => {
+      if (active) setImages(current => ({ ...current, ...Object.fromEntries(entries) }));
+    });
+    return () => { active = false; };
+  }, [furniture, images]);
+  return images;
+}
+
+function FurnitureSprite({ item, drag, pendingMoves, outline, image, details, scale }: {
   item: FurniturePlacement;
   drag: SharedValue<DragPosition | null>;
   pendingMoves: SharedValue<PendingMoves>;
   outline?: string;
+  image: SkImage | null;
+  details: SkImage | null;
   scale: number;
 }) {
   const asset = furnitureCatalog[item.catalog_id];
-  const image = useImage(asset.image);
-  const details = useImage(asset.details);
   const tint = useCSSVariable(`--color-furniture-${item.color}`);
-  const recolor = item.color !== asset.color && details && typeof tint === 'string';
+  const recolor = item.color !== asset.color && image && details && typeof tint === 'string';
   const position = useDerivedValue(() => {
     const preview = drag.get();
     const { x, y } = preview?.id === item.id ? preview : pendingMoves.get()[item.id] ?? item;
@@ -74,11 +114,19 @@ function FurnitureSprite({ item, drag, pendingMoves, outline, scale }: {
   );
 }
 
-export default function RoomCanvas({ vertices, furniture, appliedMove, scrollGesture, selectedId, onSelect, onMove }: RoomCanvasProps) {
+export default function RoomCanvas({ floorMaterial, vertices, openings, furniture, appliedMove, scrollGesture, selectedId, onSelect, onMove }: RoomCanvasProps) {
   const [size, setSize] = useState({ width: 0, height: 0 });
-  const [fill, wall, selection] = useCSSVariable(['--color-surface', '--color-text-secondary', '--color-primary-dark']);
+  const [fill, wall, selection, doorColor, threshold] = useCSSVariable(['--color-surface', '--color-text-secondary', '--color-primary-dark', '--color-text-primary', '--color-border']);
+  const floor = flooringFor(floorMaterial);
+  const texture = useLayoutImage(floor.image);
+  const images = useFurnitureImages(furniture);
   const bounds = getRoomBounds(vertices);
   const viewport = fitRoom(bounds, size.width, size.height);
+  const hasImageError = furniture.some(item => {
+    const asset = images[item.catalog_id];
+    return asset?.image === null || (item.color !== furnitureCatalog[item.catalog_id].color && asset?.details === null);
+  });
+  const isReady = viewport.scale > 0 && furniture.every(item => images[item.catalog_id] !== undefined);
   const roomPath = `M ${vertices.map(({ x, y }) => `${x} ${y}`).join(' L ')} Z`;
   const placements = useSharedValue(furniture);
   const start = useSharedValue<FurniturePlacement | null>(null);
@@ -103,6 +151,7 @@ export default function RoomCanvas({ vertices, furniture, appliedMove, scrollGes
   }, [appliedMove, furniture, pendingMoves, placements]);
 
   const panConfig: Parameters<typeof usePanGesture>[0] & CanvasTouchConfig = {
+    enabled: isReady,
     touchAction: canvasTouchAction,
     block: scrollGesture,
     minDistance: 4,
@@ -125,6 +174,7 @@ export default function RoomCanvas({ vertices, furniture, appliedMove, scrollGes
       const adjusted = keepInsideRoom({
         ...item, x: item.x + translationX / viewport.scale, y: item.y + translationY / viewport.scale,
       }, bounds);
+      if (!furnitureFitsOutline(adjusted, vertices)) return;
       drag.set({ id: item.id, x: adjusted.x, y: adjusted.y });
     },
     onDeactivate: ({ canceled }) => {
@@ -142,6 +192,7 @@ export default function RoomCanvas({ vertices, furniture, appliedMove, scrollGes
     },
   };
   const tapConfig: Parameters<typeof useTapGesture>[0] & CanvasTouchConfig = {
+    enabled: isReady,
     touchAction: canvasTouchAction,
     onDeactivate: ({ canceled, x, y }) => {
       'worklet';
@@ -159,32 +210,65 @@ export default function RoomCanvas({ vertices, furniture, appliedMove, scrollGes
           className="flex-1"
           onLayout={({ nativeEvent: { layout: { width, height } } }) => setSize({ width, height })}
         >
-          {viewport.scale > 0 && (
+          {!isReady && (
+            <View className="absolute inset-0 items-center justify-center">
+              <RoomLoading2D floorMaterial={floorMaterial} />
+            </View>
+          )}
+          {isReady && (
             <Canvas style={{ flex: 1 }} pointerEvents="none">
               <Group transform={[{ translateX: viewport.offsetX }, { translateY: viewport.offsetY }]}>
                 <Group transform={[{ scale: viewport.scale }]}>
                   <Path path={roomPath} color={String(fill)}>
+                    {texture && (
+                      <ImageShader image={texture} tx="repeat" ty="repeat" fit="fill"
+                        rect={{ x: 0, y: 0, width: floor.repeat, height: floor.repeat }} />
+                    )}
                     <CornerPathEffect r={7} />
                   </Path>
                   <Path path={roomPath} color={String(wall)} strokeWidth={2 / viewport.scale} style="stroke">
                     <CornerPathEffect r={7} />
                   </Path>
+                  {openings && roomOpeningDrawings(vertices, openings).map(({ opening, angle, mask, arc, path }, index) => (
+                    <Group key={opening.id ?? index} transform={[{ translateX: opening.x }, { translateY: opening.y }]}>
+                      <Group transform={[{ rotate: angle }]}>
+                        {arc ? (
+                          <>
+                            <Path path={mask} color={String(threshold)} style="stroke" strokeWidth={2 / viewport.scale} />
+                            <Path path={arc} color={String(doorColor)} opacity={0.45} style="stroke" strokeWidth={1 / viewport.scale} />
+                          </>
+                        ) : <Path path={mask} color={String(fill)} />}
+                        <Path path={path} style="stroke" strokeWidth={1.6 / viewport.scale}
+                          color={String(opening.structure_type === 'window' ? selection : doorColor)} />
+                      </Group>
+                    </Group>
+                  ))}
                   {furniture.map(item => (
                     <FurnitureSprite
                       key={item.id}
                       item={item}
                       drag={drag}
                       pendingMoves={pendingMoves}
+                      image={images[item.catalog_id]?.image ?? null}
+                      details={images[item.catalog_id]?.details ?? null}
                       scale={viewport.scale}
-                      outline={selectedId === item.id ? String(selection) : undefined}
+                      outline={selectedId === item.id ? String(selection)
+                        : images[item.catalog_id]?.image === null ? String(wall) : undefined}
                     />
                   ))}
                 </Group>
               </Group>
             </Canvas>
           )}
+          {isReady && hasImageError && (
+            <View className="absolute inset-x-0 bottom-0 items-center" pointerEvents="none">
+              <Text accessibilityRole="alert" className="rounded-md bg-surface px-2 text-center text-sm text-text-primary">
+                一部の家具の画像を読み込めませんでした。
+              </Text>
+            </View>
+          )}
           {/* Browsers reserve touch dragging only over the furniture, leaving the rest scrollable. */}
-          {Platform.OS === 'web' && viewport.scale > 0 && furniture.map(item => (
+          {Platform.OS === 'web' && isReady && furniture.map(item => (
             <View
               key={item.id}
               className="absolute touch-none"
