@@ -1,5 +1,5 @@
 import { BlendColor, Canvas, CornerPathEffect, Group, Image, ImageShader, loadData, Path, RoundedRect, Skia, type SkImage } from '@shopify/react-native-skia';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Platform, Text, View } from 'react-native';
 import {
   GestureDetector, GestureStateManager,
@@ -11,7 +11,7 @@ import { useCSSVariable } from 'uniwind';
 
 import { RoomLoading2D } from '../components/RoomLoading2D';
 import { flooringFor } from './flooring';
-import { furnitureCatalog, type CatalogId, type FurniturePlacement } from './furniture-catalog';
+import { furnitureCatalog, type FurniturePlacement } from './furniture-catalog';
 import { fitRoom, furnitureFitsOutline, getRoomBounds, hitFurniture, keepInsideRoom, toRoomPoint } from './layout-geometry';
 import type { RoomOpening } from './room-outline';
 import { roomOpeningDrawings } from './opening-drawing';
@@ -47,25 +47,25 @@ function useLayoutImage(source: number) {
   return loaded?.source === source ? loaded.image : undefined;
 }
 
-type FurnitureImages = { image: SkImage | null; details: SkImage | null };
-
 function useFurnitureImages(furniture: FurniturePlacement[]) {
-  const [images, setImages] = useState<Partial<Record<CatalogId, FurnitureImages>>>({});
+  const [images, setImages] = useState(() => new Map<number, SkImage | null>());
+  const requested = useRef(new Set<number>());
+
   useEffect(() => {
-    const missing = [...new Set(furniture.map(item => item.catalog_id))].filter(id => !images[id]);
-    if (!missing.length) return;
-    let active = true;
-    const load = (source: number) => loadData(source, data => Skia.Image.MakeImageFromEncoded(data))
-      .catch(() => null);
-    void Promise.all(missing.map(async id => {
-      const asset = furnitureCatalog[id];
-      const [image, details] = await Promise.all([load(asset.image), load(asset.details)]);
-      return [id, { image, details }] as const;
-    })).then(entries => {
-      if (active) setImages(current => ({ ...current, ...Object.fromEntries(entries) }));
-    });
-    return () => { active = false; };
-  }, [furniture, images]);
+    function request(source: number) {
+      if (requested.current.has(source)) return;
+      requested.current.add(source);
+      void loadData(source, data => Skia.Image.MakeImageFromEncoded(data))
+        .catch(() => null)
+        .then(image => setImages(current => new Map(current).set(source, image)));
+    }
+
+    for (const item of furniture) {
+      const asset = furnitureCatalog[item.catalog_id];
+      request(asset.image);
+      if (item.color !== asset.color) request(asset.details);
+    }
+  }, [furniture]);
   return images;
 }
 
@@ -122,11 +122,14 @@ export default function RoomCanvas({ floorMaterial, vertices, openings, furnitur
   const images = useFurnitureImages(furniture);
   const bounds = getRoomBounds(vertices);
   const viewport = fitRoom(bounds, size.width, size.height);
+  const [initialFurniture] = useState(furniture);
+  const isReady = viewport.scale > 0 && initialFurniture.every(item =>
+    images.has(furnitureCatalog[item.catalog_id].image),
+  );
   const hasImageError = furniture.some(item => {
-    const asset = images[item.catalog_id];
-    return asset?.image === null || (item.color !== furnitureCatalog[item.catalog_id].color && asset?.details === null);
+    const asset = furnitureCatalog[item.catalog_id];
+    return images.get(asset.image) === null || (item.color !== asset.color && images.get(asset.details) === null);
   });
-  const isReady = viewport.scale > 0 && furniture.every(item => images[item.catalog_id] !== undefined);
   const roomPath = `M ${vertices.map(({ x, y }) => `${x} ${y}`).join(' L ')} Z`;
   const placements = useSharedValue(furniture);
   const start = useSharedValue<FurniturePlacement | null>(null);
@@ -249,11 +252,11 @@ export default function RoomCanvas({ floorMaterial, vertices, openings, furnitur
                       item={item}
                       drag={drag}
                       pendingMoves={pendingMoves}
-                      image={images[item.catalog_id]?.image ?? null}
-                      details={images[item.catalog_id]?.details ?? null}
+                      image={images.get(furnitureCatalog[item.catalog_id].image) ?? null}
+                      details={images.get(furnitureCatalog[item.catalog_id].details) ?? null}
                       scale={viewport.scale}
                       outline={selectedId === item.id ? String(selection)
-                        : images[item.catalog_id]?.image === null ? String(wall) : undefined}
+                        : !images.get(furnitureCatalog[item.catalog_id].image) ? String(wall) : undefined}
                     />
                   ))}
                 </Group>

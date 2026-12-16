@@ -328,7 +328,7 @@ erDiagram
 | --- | --- | --- | --- | --- |
 | `id` | `uuid` | PK、DEFAULT `gen_random_uuid()` | 不可 | レコードの識別子 |
 | `name` | `text` | ― | 不可 | 表示名 |
-| `furniture_type` | `text` | ― | 不可 | 家具の種類 |
+| `furniture_type` | `text` | 有効な行で一意 | 不可 | 家具の種類。無効化した過去の行は参照を維持する |
 | `material` | `text` | ― | 可 | 標準的な材質 |
 | `bottom_clearance_type` | `text` | `closed` / `limited` / `accessible` / `not_applicable` | 可 | 家具下の構造的な隙間 |
 | `default_width` | `double precision` | 正の有限値 | 不可 | 追加時の2D初期横幅 |
@@ -343,6 +343,8 @@ erDiagram
 ユーザーが配置した家具。 `(id, room_id)` は複合UNIQUE。追加時にマスターの初期サイズをコピーし、配置編集ではIDを維持する。
 
 `save_furniture_layout` は部屋の更新日時を照合し、家具配置の追加・更新・論理削除と設定完了を同じトランザクションで確定する。削除した家具に紐づく清掃対象は無効化し、履歴は残す。色対応版では削除した家具のIDを `p_removed_ids` に渡し、一覧に表示できない家具を保持する。
+
+色対応版では、同時に追加した家具の重なり順を保つため、新規行の作成日時に挿入時の `clock_timestamp()` と、部屋内の最新の作成日時に1マイクロ秒を加えた値のうち、遅い方を使う。既存の家具の作成日時は変更しない。
 
 | カラム名 | データ型 | 制約・初期値 | NULL許容 | メモ |
 | --- | --- | --- | --- | --- |

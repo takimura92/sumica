@@ -10,19 +10,22 @@ export function FurniturePreview({ item, resizeMode = 'contain' }: { item: Furni
   const asset = furnitureCatalog[item.catalog_id];
   const tint = useCSSVariable(`--color-furniture-${item.color}`);
   const [detailsLoaded, setDetailsLoaded] = useState(false);
-  const recolor = detailsLoaded && item.color !== asset.color && typeof tint === 'string';
+  const needsTint = item.color !== asset.color;
+  const recolor = detailsLoaded && needsTint && typeof tint === 'string';
 
   return (
     <View className="relative size-full" pointerEvents="none">
       <Image source={asset.image} resizeMode={resizeMode} className="size-full" tintColor={recolor ? tint : undefined} />
-      <View className={recolor ? 'absolute inset-0' : 'absolute inset-0 opacity-0'}>
-        <Image
-          source={asset.details}
-          resizeMode={resizeMode}
-          className="size-full"
-          onLoad={() => setDetailsLoaded(true)}
-        />
-      </View>
+      {(needsTint || detailsLoaded) && (
+        <View className={recolor ? 'absolute inset-0' : 'absolute inset-0 opacity-0'}>
+          <Image
+            source={asset.details}
+            resizeMode={resizeMode}
+            className="size-full"
+            onLoad={() => setDetailsLoaded(true)}
+          />
+        </View>
+      )}
     </View>
   );
 }

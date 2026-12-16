@@ -7,7 +7,7 @@ import { useCSSVariable } from 'uniwind';
 import { flooringFor } from './flooring';
 import { FurniturePreview } from './FurnitureColorPicker';
 import type { FurniturePlacement } from './furniture-catalog';
-import { fitRoom, getRoomBounds } from './layout-geometry';
+import { fitRoom, getRoomBounds, hitFurniture, toRoomPoint } from './layout-geometry';
 import { OpeningDragHandle } from './OpeningDragHandle';
 import { roomOpeningDrawings } from './opening-drawing';
 import { roomWalls, type RoomOpening, type RoomPoint } from './room-outline';
@@ -223,6 +223,25 @@ export function RoomOutlinePreview({ floorMaterial, vertices, openings = [], fur
                 </View>
               );
             })}
+            {/* Keep individual buttons for keyboard and screen reader activation. */}
+            {onFurniturePress && width > 0 && (
+              <Pressable
+                accessible={false}
+                focusable={false}
+                tabIndex={-1}
+                className="absolute inset-0"
+                onPress={({ nativeEvent }) => {
+                  const webEvent = nativeEvent as typeof nativeEvent & { offsetX?: number; offsetY?: number };
+                  const x = Platform.OS === 'web' ? webEvent.offsetX : nativeEvent.locationX;
+                  const y = Platform.OS === 'web' ? webEvent.offsetY : nativeEvent.locationY;
+                  if (x === undefined || y === undefined) return;
+                  const factor = FRAME_SIZE / width;
+                  const point = toRoomPoint(x * factor - padding, y * factor - padding, base);
+                  const hit = hitFurniture(furniture, point);
+                  if (hit) onFurniturePress(hit.id);
+                }}
+              />
+            )}
           </View>
         )}
         {drag && width > 0 && roomWalls(vertices).map(({ start, end }, index) => (
