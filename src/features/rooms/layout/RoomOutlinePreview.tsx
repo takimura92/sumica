@@ -1,12 +1,13 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
-import { Image, Platform, Pressable, View, type DimensionValue } from 'react-native';
+import { Platform, Pressable, View, type DimensionValue } from 'react-native';
 import Animated, { cancelAnimation, Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import Svg, { Defs, G, Image as SvgImage, Path, Pattern } from 'react-native-svg';
 import { useCSSVariable } from 'uniwind';
 
 import { flooringFor } from './flooring';
-import { furnitureCatalog, type FurniturePlacement } from './furniture-catalog';
-import { fitRoom, getRoomBounds } from './layout-geometry';
+import { FurniturePreview } from './FurnitureColorPicker';
+import type { FurniturePlacement } from './furniture-catalog';
+import { fitRoom, getRoomBounds, hitFurniture, toRoomPoint } from './layout-geometry';
 import { OpeningDragHandle } from './OpeningDragHandle';
 import { roomOpeningDrawings } from './opening-drawing';
 import { roomWalls, type RoomOpening, type RoomPoint } from './room-outline';
@@ -209,18 +210,38 @@ export function RoomOutlinePreview({ floorMaterial, vertices, openings = [], fur
                 height: distance(item.depth),
                 transform: [{ rotate: `${item.rotation}deg` }],
               };
-              const source = furnitureCatalog[item.catalog_id].image;
+              const preview = <FurniturePreview item={item} resizeMode="stretch" />;
               return onFurniturePress ? (
                 <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={`${item.name}の清掃を記録`}
                   className="absolute active:opacity-75" style={position}
                   onPress={() => onFurniturePress(item.id)}>
-                  <Image source={source} resizeMode="stretch" className="size-full" accessible={false} />
+                  {preview}
                 </Pressable>
               ) : (
-                <Image key={item.id} accessible accessibilityLabel={item.name}
-                  source={source} resizeMode="stretch" className="absolute" style={position} />
+                <View key={item.id} accessible accessibilityLabel={item.name} className="absolute" style={position}>
+                  {preview}
+                </View>
               );
             })}
+            {/* Keep individual buttons for keyboard and screen reader activation. */}
+            {onFurniturePress && width > 0 && (
+              <Pressable
+                accessible={false}
+                focusable={false}
+                tabIndex={-1}
+                className="absolute inset-0"
+                onPress={({ nativeEvent }) => {
+                  const webEvent = nativeEvent as typeof nativeEvent & { offsetX?: number; offsetY?: number };
+                  const x = Platform.OS === 'web' ? webEvent.offsetX : nativeEvent.locationX;
+                  const y = Platform.OS === 'web' ? webEvent.offsetY : nativeEvent.locationY;
+                  if (x === undefined || y === undefined) return;
+                  const factor = FRAME_SIZE / width;
+                  const point = toRoomPoint(x * factor - padding, y * factor - padding, base);
+                  const hit = hitFurniture(furniture, point);
+                  if (hit) onFurniturePress(hit.id);
+                }}
+              />
+            )}
           </View>
         )}
         {drag && width > 0 && roomWalls(vertices).map(({ start, end }, index) => (

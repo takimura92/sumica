@@ -8,6 +8,7 @@ import { Skeleton, SkeletonBlock } from '../../../components/Skeleton';
 import { furnitureCatalog, type CatalogId } from './furniture-catalog';
 
 type PickerProps = {
+  availableIds?: readonly CatalogId[];
   scrollGesture: NativeGesture | undefined;
   onAdd: (id: CatalogId) => void;
   onDrop: (id: CatalogId, windowX: number, windowY: number) => void;
@@ -48,60 +49,63 @@ function FurnitureThumbnail({ id, onAdd, onDrop, scrollGesture }: PickerProps & 
   }));
 
   return (
-    <Animated.View style={tileStyle}>
-      <GestureDetector gesture={pan} touchAction="none">
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={isLoading ? `${name}の画像を読み込んでいます` : `${name}を部屋の中央に追加`}
-          accessibilityState={{ disabled: isLoading, busy: isLoading }}
-          disabled={isLoading}
-          className="size-18 items-center justify-center rounded-lg border border-border bg-surface p-2 active:bg-primary-light"
-          onPressIn={() => {
-            if (!dragging.get()) didDrag.set(false);
-          }}
-          onPress={() => {
-            if (didDrag.get()) {
-              didDrag.set(false);
-              return;
-            }
-            onAdd(id);
-          }}
-        >
-          <Image source={image} resizeMode="contain"
-            className={isReady ? 'size-full' : 'size-full opacity-0'} pointerEvents="none"
-            onLoad={() => setStatus('ready')} onError={() => setStatus('error')} />
-          {isLoading && (
-            <View className="absolute inset-0 items-center justify-center" pointerEvents="none">
-              <Skeleton label={`${name}の画像を読み込んでいます`}>
-                <SkeletonBlock className={width < depth ? 'h-12 w-6' : 'h-6 w-12'} />
-              </Skeleton>
-            </View>
-          )}
-          {status === 'error' && (
-            <View className="absolute inset-0 items-center justify-center px-1" pointerEvents="none">
-              <Text className="text-center text-xs font-semibold text-text-primary">{name}</Text>
-            </View>
-          )}
-        </Pressable>
-      </GestureDetector>
-      {!isLoading && (
-        <Animated.View className="absolute inset-0 p-2" pointerEvents="none" style={previewStyle}
-          accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
-          {isReady ? <Image source={image} resizeMode="contain" className="size-full" /> : (
-            <View className="flex-1 items-center justify-center rounded-lg border border-border bg-surface px-1">
-              <Text className="text-center text-xs font-semibold text-text-primary">{name}</Text>
-            </View>
-          )}
-        </Animated.View>
-      )}
+    <Animated.View className="w-18 gap-1" style={tileStyle}>
+      <View className="size-18">
+        <GestureDetector gesture={pan} touchAction="none">
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={isLoading ? `${name}の画像を読み込んでいます` : `${name}を部屋の中央に追加`}
+            accessibilityState={{ disabled: isLoading, busy: isLoading }}
+            disabled={isLoading}
+            className="size-18 items-center justify-center rounded-lg border border-border bg-surface p-2 active:bg-primary-light"
+            onPressIn={() => {
+              if (!dragging.get()) didDrag.set(false);
+            }}
+            onPress={() => {
+              if (didDrag.get()) {
+                didDrag.set(false);
+                return;
+              }
+              onAdd(id);
+            }}
+          >
+            <Image source={image} resizeMode="contain"
+              className={isReady ? 'size-full' : 'size-full opacity-0'} pointerEvents="none"
+              onLoad={() => setStatus('ready')} onError={() => setStatus('error')} />
+            {isLoading && (
+              <View className="absolute inset-0 items-center justify-center" pointerEvents="none">
+                <Skeleton label={`${name}の画像を読み込んでいます`}>
+                  <SkeletonBlock className={width < depth ? 'h-12 w-6' : 'h-6 w-12'} />
+                </Skeleton>
+              </View>
+            )}
+            {status === 'error' && (
+              <View className="absolute inset-0 items-center justify-center px-1" pointerEvents="none">
+                <Text className="text-center text-xs font-semibold text-text-primary">{name}</Text>
+              </View>
+            )}
+          </Pressable>
+        </GestureDetector>
+        {!isLoading && (
+          <Animated.View className="absolute inset-0 p-2" pointerEvents="none" style={previewStyle}
+            accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
+            {isReady ? <Image source={image} resizeMode="contain" className="size-full" /> : (
+              <View className="flex-1 items-center justify-center rounded-lg border border-border bg-surface px-1">
+                <Text className="text-center text-xs font-semibold text-text-primary">{name}</Text>
+              </View>
+            )}
+          </Animated.View>
+        )}
+      </View>
+      <Text className="text-center text-xs text-text-primary">{name}</Text>
     </Animated.View>
   );
 }
 
-export function FurniturePicker({ onAdd, onDrop, scrollGesture }: PickerProps) {
+export function FurniturePicker({ onAdd, onDrop, scrollGesture, availableIds = catalogIds }: PickerProps) {
   return (
     <View className="z-10 flex-row flex-wrap gap-2">
-      {catalogIds.map(id => (
+      {availableIds.map(id => (
         <FurnitureThumbnail key={id} id={id} onAdd={onAdd} onDrop={onDrop} scrollGesture={scrollGesture} />
       ))}
     </View>

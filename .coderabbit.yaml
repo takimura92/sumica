@@ -12,6 +12,8 @@ reviews:
     drafts: false
     base_branches:
       - "^develop$"
+  path_filters:
+    - "!assets/furniture/3d/**/*.glb"
   path_instructions:
     - path: "**/*"
       instructions: |

@@ -1,5 +1,5 @@
-import { Canvas, CornerPathEffect, Group, Image, ImageShader, loadData, Path, RoundedRect, Skia, type SkImage } from '@shopify/react-native-skia';
-import { useEffect, useState } from 'react';
+import { BlendColor, Canvas, CornerPathEffect, Group, Image, ImageShader, loadData, Path, RoundedRect, Skia, type SkImage } from '@shopify/react-native-skia';
+import { useEffect, useRef, useState } from 'react';
 import { Platform, Text, View } from 'react-native';
 import {
   GestureDetector, GestureStateManager,
@@ -47,14 +47,40 @@ function useLayoutImage(source: number) {
   return loaded?.source === source ? loaded.image : undefined;
 }
 
-function FurnitureSprite({ item, drag, pendingMoves, outline, image, scale }: {
+function useFurnitureImages(furniture: FurniturePlacement[]) {
+  const [images, setImages] = useState(() => new Map<number, SkImage | null>());
+  const requested = useRef(new Set<number>());
+
+  useEffect(() => {
+    function request(source: number) {
+      if (requested.current.has(source)) return;
+      requested.current.add(source);
+      void loadData(source, data => Skia.Image.MakeImageFromEncoded(data))
+        .catch(() => null)
+        .then(image => setImages(current => new Map(current).set(source, image)));
+    }
+
+    for (const item of furniture) {
+      const asset = furnitureCatalog[item.catalog_id];
+      request(asset.image);
+      if (item.color !== asset.color) request(asset.details);
+    }
+  }, [furniture]);
+  return images;
+}
+
+function FurnitureSprite({ item, drag, pendingMoves, outline, image, details, scale }: {
   item: FurniturePlacement;
   drag: SharedValue<DragPosition | null>;
   pendingMoves: SharedValue<PendingMoves>;
   outline?: string;
   image: SkImage | null;
+  details: SkImage | null;
   scale: number;
 }) {
+  const asset = furnitureCatalog[item.catalog_id];
+  const tint = useCSSVariable(`--color-furniture-${item.color}`);
+  const recolor = item.color !== asset.color && image && details && typeof tint === 'string';
   const position = useDerivedValue(() => {
     const preview = drag.get();
     const { x, y } = preview?.id === item.id ? preview : pendingMoves.get()[item.id] ?? item;
@@ -62,11 +88,15 @@ function FurnitureSprite({ item, drag, pendingMoves, outline, image, scale }: {
   });
   const x = -item.width / 2;
   const y = -item.depth / 2;
+  const frame = { x, y, width: item.width, height: item.depth };
 
   return (
     <Group transform={position}>
       <Group transform={[{ rotate: item.rotation * Math.PI / 180 }]}>
-        <Image image={image} x={x} y={y} width={item.width} height={item.depth} fit="fill" />
+        <Image image={image} {...frame} fit="fill">
+          {recolor && <BlendColor color={tint} mode="srcIn" />}
+        </Image>
+        {recolor && <Image image={details} {...frame} fit="fill" />}
         {outline && (
           <RoundedRect
             x={x - 3 / scale}
@@ -89,15 +119,17 @@ export default function RoomCanvas({ floorMaterial, vertices, openings, furnitur
   const [fill, wall, selection, doorColor, threshold] = useCSSVariable(['--color-surface', '--color-text-secondary', '--color-primary-dark', '--color-text-primary', '--color-border']);
   const floor = flooringFor(floorMaterial);
   const texture = useLayoutImage(floor.image);
-  const images = {
-    bed: useLayoutImage(furnitureCatalog.bed.image),
-    desk: useLayoutImage(furnitureCatalog.desk.image),
-    sofa: useLayoutImage(furnitureCatalog.sofa.image),
-  };
+  const images = useFurnitureImages(furniture);
   const bounds = getRoomBounds(vertices);
   const viewport = fitRoom(bounds, size.width, size.height);
-  const hasImageError = furniture.some(item => images[item.catalog_id] === null);
-  const isReady = viewport.scale > 0 && furniture.every(item => images[item.catalog_id] !== undefined);
+  const [initialIds] = useState(() => new Set(furniture.map(item => item.id)));
+  const isReady = viewport.scale > 0 && furniture.every(item =>
+    !initialIds.has(item.id) || images.has(furnitureCatalog[item.catalog_id].image),
+  );
+  const hasImageError = furniture.some(item => {
+    const asset = furnitureCatalog[item.catalog_id];
+    return images.get(asset.image) === null || (item.color !== asset.color && images.get(asset.details) === null);
+  });
   const roomPath = `M ${vertices.map(({ x, y }) => `${x} ${y}`).join(' L ')} Z`;
   const placements = useSharedValue(furniture);
   const start = useSharedValue<FurniturePlacement | null>(null);
@@ -220,10 +252,11 @@ export default function RoomCanvas({ floorMaterial, vertices, openings, furnitur
                       item={item}
                       drag={drag}
                       pendingMoves={pendingMoves}
-                      image={images[item.catalog_id] ?? null}
+                      image={images.get(furnitureCatalog[item.catalog_id].image) ?? null}
+                      details={images.get(furnitureCatalog[item.catalog_id].details) ?? null}
                       scale={viewport.scale}
                       outline={selectedId === item.id ? String(selection)
-                        : images[item.catalog_id] === null ? String(wall) : undefined}
+                        : !images.get(furnitureCatalog[item.catalog_id].image) ? String(wall) : undefined}
                     />
                   ))}
                 </Group>

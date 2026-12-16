@@ -35,7 +35,14 @@ export function hitFurniture(items: readonly FurniturePlacement[], point: Point)
     const dy = point.y - item.y;
     const localX = dx * Math.cos(angle) + dy * Math.sin(angle);
     const localY = -dx * Math.sin(angle) + dy * Math.cos(angle);
-    if (Math.abs(localX) <= item.width / 2 && Math.abs(localY) <= item.depth / 2) return item;
+    const x = localX / item.width + 0.5;
+    const y = localY / item.depth + 0.5;
+    if (x < 0 || x > 1 || y < 0 || y > 1) continue;
+    if (item.catalog_id === 'cornerSofa' && x < 130 / 200 && y > 80 / 145) continue;
+    if (item.catalog_id === 'cornerTable' && x < 100 / 160 && y > 60 / 125) continue;
+    if (['roundRug', 'bin', 'stoolWood', 'sideTableWood', 'beanBag'].includes(item.catalog_id) &&
+        Math.hypot(x - 0.5, y - 0.5) > 0.5) continue;
+    return item;
   }
   return null;
 }
