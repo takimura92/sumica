@@ -122,9 +122,9 @@ export default function RoomCanvas({ floorMaterial, vertices, openings, furnitur
   const images = useFurnitureImages(furniture);
   const bounds = getRoomBounds(vertices);
   const viewport = fitRoom(bounds, size.width, size.height);
-  const [initialFurniture] = useState(furniture);
-  const isReady = viewport.scale > 0 && initialFurniture.every(item =>
-    images.has(furnitureCatalog[item.catalog_id].image),
+  const [initialIds] = useState(() => new Set(furniture.map(item => item.id)));
+  const isReady = viewport.scale > 0 && furniture.every(item =>
+    !initialIds.has(item.id) || images.has(furnitureCatalog[item.catalog_id].image),
   );
   const hasImageError = furniture.some(item => {
     const asset = furnitureCatalog[item.catalog_id];
