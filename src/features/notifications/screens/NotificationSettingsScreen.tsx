@@ -1,6 +1,7 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import { Text, View } from 'react-native';
+import { Platform, Switch, Text, View } from 'react-native';
+import { useCSSVariable } from 'uniwind';
 
 import { LoadingSpinner } from '../../../components/LoadingSpinner';
 import { PrimaryButton } from '../../../components/PrimaryButton';
@@ -13,6 +14,9 @@ import { registerPushDevice, type PushDeviceStatus } from '../push-device';
 export function NotificationSettingsScreen() {
   const { session } = useAuth();
   const profileId = session?.user.id;
+  const switchOnColor = String(useCSSVariable('--color-button-primary'));
+  const switchOffColor = String(useCSSVariable('--color-button-disabled'));
+  const switchThumbColor = String(useCSSVariable('--color-surface'));
   const [enabled, setEnabled] = useState<boolean | 'loading' | 'error'>('loading');
   const [deviceStatus, setDeviceStatus] = useState<PushDeviceStatus>('idle');
   const [saving, setSaving] = useState(false);
@@ -70,25 +74,27 @@ export function NotificationSettingsScreen() {
       <View className="gap-3 rounded-xl border border-border bg-surface p-4">
         <Text className="text-lg font-bold text-text-primary">掃除のリマインダー</Text>
         <Text className="text-text-primary">14日間掃除されていない清掃対象を毎日17時（日本時間）に確認し、通知します。</Text>
-        <Text className="text-sm text-text-secondary">掃除を記録すると、次の通知までの期間がリセットされます。</Text>
         {enabled === 'loading' && <LoadingSpinner label="通知設定を読み込んでいます" />}
         {enabled === 'error' && <>
           <Text accessibilityRole="alert" className="text-text-primary">通知設定を読み込めませんでした。</Text>
           <PrimaryButton label="再試行" onPress={loadSettings} />
         </>}
         {typeof enabled === 'boolean' && <>
-          <Text accessibilityLiveRegion="polite" className="font-bold text-text-primary">
-            {enabled ? '通知オン' : '通知オフ'}
-          </Text>
-          <PrimaryButton label={enabled ? '通知をオフにする' : '通知を許可する'}
-            busy={saving} onPress={() => void changeEnabled(!enabled)} />
+          <View className="min-h-12 flex-row items-center justify-between gap-3">
+            <Text accessibilityLiveRegion="polite" className="font-bold text-text-primary">
+              {enabled ? '通知オン' : '通知オフ'}
+            </Text>
+            <Switch accessibilityLabel="掃除のリマインダー通知" accessibilityState={{ busy: saving }}
+              value={enabled} disabled={saving}
+              trackColor={{ false: switchOffColor, true: switchOnColor }}
+              ios_backgroundColor={switchOffColor} thumbColor={switchThumbColor}
+              {...(Platform.OS === 'web' ? { activeThumbColor: switchThumbColor } : {})}
+              onValueChange={next => void changeEnabled(next)} />
+          </View>
           {enabled && deviceStatus === 'permission_required' && (
             <PrimaryButton label="端末の通知を許可する" busy={saving} onPress={() => void changeEnabled(true)} />
           )}
         </>}
-        {(deviceStatus === 'unsupported' || deviceStatus === 'configuration_missing') && (
-          <Text className="text-sm text-text-secondary">この環境では通知一覧で確認できます。端末への配信にはプッシュ通知の設定済みビルドが必要です。</Text>
-        )}
         {!!message && <Text accessibilityRole="alert" className="text-text-primary">{message}</Text>}
       </View>
       <ScreenLink href="/notifications" label="通知一覧へ" disabled={saving} />
