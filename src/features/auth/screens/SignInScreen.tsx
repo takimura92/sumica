@@ -1,5 +1,7 @@
 import { isAuthRetryableFetchError } from '@supabase/supabase-js';
+import { Link } from 'expo-router';
 import { useState } from 'react';
+import { Pressable, Text } from 'react-native';
 
 import { supabase } from '../../../lib/supabase';
 import { useAuth } from '../AuthProvider';
@@ -9,7 +11,7 @@ import { AuthScreenLayout } from '../components/AuthScreenLayout';
 const CONNECTION_ERROR = 'ログインできませんでした。接続を確認して、もう一度お試しください。';
 
 export function SignInScreen() {
-  const { runAuthAction } = useAuth();
+  const { runAuthAction, isSubmitting } = useAuth();
   const [errorMessage, setErrorMessage] = useState('');
 
   function handleSignIn(credentials: Credentials) {
@@ -27,7 +29,7 @@ export function SignInScreen() {
         if (error.code === 'invalid_credentials') {
           setErrorMessage('メールアドレスとパスワードを確認して、もう一度お試しください。');
         } else if (error.code === 'email_not_confirmed') {
-          setErrorMessage('受信箱と迷惑メールを確認し、メール内のリンクを開いてから再度ログインしてください。');
+          setErrorMessage('ログインできませんでした。パスワード再設定をお試しください。');
         } else if (isAuthRetryableFetchError(error)) {
           setErrorMessage(CONNECTION_ERROR);
         } else {
@@ -48,6 +50,11 @@ export function SignInScreen() {
         onClearError={() => setErrorMessage('')}
         onSubmit={handleSignIn}
       />
+      <Link href="/reset-password" asChild>
+        <Pressable accessibilityRole="link" disabled={isSubmitting} className="min-h-11 items-center justify-center rounded-xl active:bg-primary-light">
+          <Text className="text-sm font-medium text-primary-dark">パスワードを忘れた方</Text>
+        </Pressable>
+      </Link>
     </AuthScreenLayout>
   );
 }

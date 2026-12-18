@@ -1,7 +1,8 @@
 import '../../global.css';
 
-import { Stack, usePathname } from 'expo-router';
+import { router, Stack, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { useEffect, useRef } from 'react';
 import { View } from 'react-native';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -11,13 +12,24 @@ import { LoadingSpinner } from '../components/LoadingSpinner';
 import { ScreenLayout } from '../components/ScreenLayout';
 import { AuthProvider, useAuth } from '../features/auth/AuthProvider';
 import { NotificationInboxProvider } from '../features/notifications/NotificationInbox';
+import { legacyConfirmation } from '../lib/supabase';
 
 function RootNavigator() {
-  const { session, isLoading } = useAuth();
+  const { session, isLoading, recoveryLink } = useAuth();
   const insets = useSafeAreaInsets();
 
   const path = usePathname();
-  const showFooter = !!session && !!footerTab(path);
+  const confirmationHandled = useRef(false);
+  const signedIn = !!session && !recoveryLink;
+  const showFooter = signedIn && !!footerTab(path);
+  const notificationProfileId = signedIn ? session.user.id : undefined;
+
+  useEffect(() => {
+    if (isLoading || !legacyConfirmation || recoveryLink || confirmationHandled.current) return;
+    confirmationHandled.current = true;
+    // Replace the router state too, so an initial URL containing credentials cannot be restored.
+    router.replace(signedIn ? '/' : '/signin');
+  }, [isLoading, recoveryLink, signedIn]);
 
   if (isLoading) {
     return (
@@ -30,16 +42,19 @@ function RootNavigator() {
   }
 
   return (
-    <NotificationInboxProvider key={session?.user.id ?? 'signed-out'} profileId={session?.user.id}>
+    <NotificationInboxProvider key={notificationProfileId ?? 'signed-out'} profileId={notificationProfileId}>
       <View className="flex-1 bg-background">
-        {!!session && <AppHeader />}
-        <SafeAreaInsetsContext.Provider value={session ? { ...insets, top: 0, bottom: showFooter ? 0 : insets.bottom } : insets}>
+        {signedIn && <AppHeader />}
+        <SafeAreaInsetsContext.Provider value={signedIn ? { ...insets, top: 0, bottom: showFooter ? 0 : insets.bottom } : insets}>
           <Stack screenOptions={{ headerShown: false }}>
-            <Stack.Protected guard={!session} redirectTo="(tabs)">
+            <Stack.Protected guard={!session && !recoveryLink} redirectTo={recoveryLink ? "(auth)/reset-password" : "(tabs)"}>
               <Stack.Screen name="(auth)/signin" />
               <Stack.Screen name="(auth)/signup" />
             </Stack.Protected>
-            <Stack.Protected guard={!!session} redirectTo="(auth)/signin">
+            <Stack.Protected guard={!session || !!recoveryLink}>
+              <Stack.Screen name="(auth)/reset-password" />
+            </Stack.Protected>
+            <Stack.Protected guard={signedIn} redirectTo={recoveryLink ? "(auth)/reset-password" : "(auth)/signin"}>
               <Stack.Screen name="(tabs)" />
               <Stack.Screen name="cleaning/history" />
               <Stack.Screen name="cleaning/[targetId]/index" />
