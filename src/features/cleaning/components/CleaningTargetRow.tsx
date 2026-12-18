@@ -19,11 +19,12 @@ function relativeDay(date: string) {
 
 type Props = {
   target: Pick<CleaningTarget, 'id' | 'name' | 'default_activity_type'> & Partial<Pick<CleaningTarget, 'today_logs' | 'maintenance_logs'>>;
+  priority?: { rank: number; level: string | null };
   previous?: string;
   onRecorded?: () => void;
 };
 
-export function CleaningTargetRow({ target, previous, onRecorded }: Props) {
+export function CleaningTargetRow({ target, previous, priority, onRecorded }: Props) {
   const [entries, setEntries] = useState(target.today_logs ?? []);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState('');
@@ -83,6 +84,12 @@ export function CleaningTargetRow({ target, previous, onRecorded }: Props) {
   return (
     <View className="rounded-xl border border-border bg-surface px-3 py-1.5">
       <View className="flex-row items-center gap-3">
+        {priority && (
+          <View className="items-center">
+            <Text className="text-sm font-bold text-primary-dark">{priority.rank}位</Text>
+            <Text className="text-xs text-text-secondary">優先度{priority.level}</Text>
+          </View>
+        )}
         <Link href={{ pathname: '/cleaning/[targetId]/record', params: { targetId: target.id, from: onRecorded ? 'home' : 'list', activity } }} asChild>
           <Pressable accessibilityRole="link" accessibilityLabel={`${target.name}の作業の種類やメモを入力`}
             className="min-h-11 flex-1 justify-center rounded-lg active:bg-primary-light">
@@ -105,7 +112,7 @@ export function CleaningTargetRow({ target, previous, onRecorded }: Props) {
         >
           {isSaving ? <LoadingSpinner onButton />
             : completed ? <Text className="text-sm font-semibold text-text-secondary">戻す</Text>
-            : <Text className="text-[18px] font-bold text-text-on-primary">記録</Text>}
+            : <Text className="text-sm font-bold text-text-on-primary">記録</Text>}
         </Pressable>
       </View>
       {isConfirming && (

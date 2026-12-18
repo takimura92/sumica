@@ -25,7 +25,7 @@ export function ScreenLayout({ title, align = 'center', compact = false, childre
       <View className={compact ? 'mx-auto w-full max-w-[22rem] gap-3' : 'mx-auto w-full max-w-sm gap-5'}>
         <Text
           accessibilityRole="header"
-          className={`font-semibold text-text-primary ${compact ? 'text-2xl' : 'text-3xl'} ${align === 'center' ? 'text-center' : ''}`}
+          className={`font-semibold text-text-primary ${compact ? 'text-xl' : 'text-2xl'} ${align === 'center' ? 'text-center' : ''}`}
         >
           {title}
         </Text>

@@ -1,11 +1,12 @@
 import '../../global.css';
 
-import { Stack } from 'expo-router';
+import { Stack, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { View } from 'react-native';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppHeader } from '../components/AppHeader';
+import { Footer, footerTab } from '../components/Footer';
 import { LoadingSpinner } from '../components/LoadingSpinner';
 import { ScreenLayout } from '../components/ScreenLayout';
 import { AuthProvider, useAuth } from '../features/auth/AuthProvider';
@@ -13,6 +14,9 @@ import { AuthProvider, useAuth } from '../features/auth/AuthProvider';
 function RootNavigator() {
   const { session, isLoading } = useAuth();
   const insets = useSafeAreaInsets();
+
+  const path = usePathname();
+  const showFooter = !!session && !!footerTab(path);
 
   if (isLoading) {
     return (
@@ -27,7 +31,7 @@ function RootNavigator() {
   return (
     <View className="flex-1 bg-background">
       {!!session && <AppHeader />}
-      <SafeAreaInsetsContext.Provider value={session ? { ...insets, top: 0 } : insets}>
+      <SafeAreaInsetsContext.Provider value={session ? { ...insets, top: 0, bottom: showFooter ? 0 : insets.bottom } : insets}>
         <Stack screenOptions={{ headerShown: false }}>
           <Stack.Protected guard={!session} redirectTo="(tabs)">
             <Stack.Screen name="(auth)/signin" />
@@ -52,6 +56,7 @@ function RootNavigator() {
           </Stack.Protected>
         </Stack>
       </SafeAreaInsetsContext.Provider>
+      {showFooter && <Footer path={path} />}
     </View>
   );
 }

@@ -8,18 +8,8 @@ import { ScreenLayout } from '../../../components/ScreenLayout';
 import { ScreenLink } from '../../../components/ScreenLink';
 import { useAuth } from '../../auth/AuthProvider';
 import { getOutdoorWeather, WeatherLookupError } from '../get-outdoor-weather';
-import { findRegions, getRegion, getSavedRegionId, RegionSettingsError, saveRegion } from '../regions';
+import { findRegions, getRegion, getSavedRegionId, HOMONYMOUS_REGION_NAMES, regionDisplayName, RegionSettingsError, saveRegion } from '../regions';
 import type { OutdoorWeather, Region } from '../types';
-
-// The current municipality master has one pair with the same prefecture and name.
-const HOMONYMOUS_REGION_NAMES: Readonly<Partial<Record<string, string>>> = {
-  '01403': '古宇郡泊村（後志）',
-  '01696': '国後郡泊村（国後島）',
-};
-
-function regionDisplayName(region: Region): string {
-  return HOMONYMOUS_REGION_NAMES[region.municipality_code] ?? region.municipality;
-}
 
 export function RegionSettingsScreen() {
   const { session, isLoading: isAuthLoading } = useAuth();
