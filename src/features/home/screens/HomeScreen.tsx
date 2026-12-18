@@ -75,7 +75,7 @@ export function HomeScreen() {
       try {
         const rooms = await listRooms();
         if (signal.aborted) return;
-        const firstRoom = rooms[0];
+        const firstRoom = rooms.find(room => room.layout_enabled) ?? rooms[0];
         const layout = firstRoom ? await loadRoom(firstRoom.id) : null;
         if (signal.aborted) return;
         setRoom(layout);
@@ -172,7 +172,7 @@ export function HomeScreen() {
             <View className="min-h-11 flex-row items-center justify-between gap-2">
               <Text accessibilityRole="header" className="flex-1 text-lg font-bold text-text-primary">{savedRoom?.name ?? '間取り'}</Text>
               {savedRoom && (
-                <HomeLink href={{ pathname: '/rooms/[roomId]', params: { roomId: savedRoom.id } }} label="間取りを編集" />
+                <HomeLink href={{ pathname: '/rooms/[roomId]', params: { roomId: savedRoom.id } }} label={savedRoom.shape_vertices ? '間取りを編集' : '部屋を編集'} />
               )}
             </View>
             {room === null ? (
@@ -190,6 +190,11 @@ export function HomeScreen() {
                     <Text className="text-base font-bold text-text-on-primary">部屋を登録</Text>
                   </Pressable>
                 </Link>
+              </View>
+            ) : savedRoom && !savedRoom.shape_vertices ? (
+              <View className="gap-2 rounded-xl border border-border bg-surface p-3">
+                <Text className="text-sm text-text-primary">掃除一覧からこの部屋を管理できます。</Text>
+                <HomeLink href={{ pathname: '/cleaning', params: { roomId: savedRoom.id, furnitureId: '' } }} label="この部屋の掃除一覧" />
               </View>
             ) : (
               <View className="min-h-56 justify-center overflow-hidden rounded-2xl border border-border bg-surface py-2">
@@ -217,7 +222,7 @@ export function HomeScreen() {
                   </View>
                 ) : room === undefined ? <RoomLoading2D /> : (
                   <Text className="px-4 py-3 text-center text-sm text-text-primary">
-                    {room === 'failed' ? '間取りを読み込めませんでした。' : '間取りが設定されていません。'}
+                    間取りを読み込めませんでした。
                   </Text>
                 )}
                 {room === 'failed' && (

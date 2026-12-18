@@ -19,14 +19,11 @@ export function useCleaningTargets(targetId?: string) {
     void Promise.all([
       fetchCleaningTargets(controller.signal, targetId),
       targetId ? [] : listRooms(controller.signal),
-    ]).then(
-      ([targets, rooms]) => {
-        if (!controller.signal.aborted) setState({ status: 'ready', targets, rooms });
-      },
-      () => {
-        if (!controller.signal.aborted) setState({ status: 'error' });
-      },
-    );
+    ]).then(([targets, rooms]) => {
+      if (!controller.signal.aborted) setState({ status: 'ready', targets, rooms });
+    }).catch(() => {
+      if (!controller.signal.aborted) setState({ status: 'error' });
+    });
   }, [targetId]);
 
   useFocusEffect(useCallback(() => {
