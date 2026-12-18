@@ -1,5 +1,6 @@
 import { supabase } from '../../lib/supabase';
-import { furnitureCatalog, orderFurnitureLayers, type CatalogId, type FurniturePlacement } from './layout/furniture-catalog';
+import { furnitureCatalog, type CatalogId, type FurniturePlacement } from './layout/furniture-catalog';
+import { furniturePayload, inStackOrder } from './layout/furniture-order';
 import type { RoomOpening, RoomPoint } from './layout/room-outline';
 
 export type RoomSummary = { id: string; name: string; room_type: string };
@@ -15,6 +16,7 @@ export type RoomLayout = RoomSummary & {
 
 type SavedFurniture = Omit<FurniturePlacement, 'catalog_id' | 'color'> & {
   color: FurniturePlacement['color'] | null;
+  stack_order: number | null;
   furniture_catalog: { furniture_type: string } | null;
 };
 
@@ -40,8 +42,9 @@ export async function listActiveFurnitureCatalogIds(): Promise<CatalogId[]> {
 
 export async function loadRoom(id: string): Promise<RoomLayout> {
   const { data, error } = await roomClient().from('rooms')
-    .select('id,name,room_type,updated_at,shape_vertices,floor_material,furniture_configured_at,room_structures(id,structure_type,x,y,width,depth,rotation),furniture(id,name,color,x,y,width,depth,rotation,furniture_catalog(furniture_type))')
-    .is('furniture.deleted_at', null).order('created_at', { referencedTable: 'furniture' }).order('id', { referencedTable: 'furniture' })
+    .select('id,name,room_type,updated_at,shape_vertices,floor_material,furniture_configured_at,room_structures(id,structure_type,x,y,width,depth,rotation),furniture(id,name,color,stack_order,x,y,width,depth,rotation,furniture_catalog(furniture_type))')
+    .is('furniture.deleted_at', null)
+    .order('created_at', { referencedTable: 'furniture' }).order('id', { referencedTable: 'furniture' })
     .eq('id', id).is('deleted_at', null).single();
   if (error) throw error;
   const { furniture, furniture_configured_at, ...room } = data;
@@ -50,10 +53,10 @@ export async function loadRoom(id: string): Promise<RoomLayout> {
     const defaultColor = type && furnitureCatalog[type]?.color;
     return { ...item, color: item.color ?? defaultColor ?? 'white' as const };
   });
-  const furniturePlacements = orderFurnitureLayers(savedFurniture.flatMap(({ furniture_catalog, ...item }) => {
+  const furniturePlacements = inStackOrder(savedFurniture).flatMap(({ furniture_catalog, stack_order: _stackOrder, ...item }) => {
     const type = furniture_catalog?.furniture_type;
     return type && Object.hasOwn(furnitureCatalog, type) ? [{ ...item, catalog_id: type as CatalogId }] : [];
-  }));
+  });
   return {
     ...room,
     isFurnitureConfigured: Boolean(furniture_configured_at) || furniture.length > 0,
@@ -63,14 +66,14 @@ export async function loadRoom(id: string): Promise<RoomLayout> {
   };
 }
 
-export async function saveFurnitureLayout(room: RoomLayout, placements: FurniturePlacement[]) {
+export async function saveFurnitureLayout(room: RoomLayout, placements: FurniturePlacement[], additionIds: string[]) {
   const kept = new Set(placements.map(item => item.id));
   const existing = new Set(room.furniturePlacements.map(item => item.id));
   const { error } = await roomClient().rpc('save_furniture_layout', {
     p_room_id: room.id,
     p_updated_at: room.updated_at,
     p_removed_ids: [...existing].filter(id => !kept.has(id)),
-    p_items: placements.map(item => ({ ...item, id: existing.has(item.id) ? item.id : null })),
+    p_items: furniturePayload(placements, additionIds, existing),
   });
   if (error) throw error;
 }

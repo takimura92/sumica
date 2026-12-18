@@ -29,6 +29,15 @@ Preview・Productionへの反映経路は環境構築時に決める。適用前
 
 [Supabase公式のマイグレーションガイド](https://supabase.com/docs/guides/local-development/database-migrations)
 
+### 家具の重なり順を先行反映した環境の履歴調整
+
+`20261218120000` 適用済みで `20261216110000` が未適用の環境だけが対象。通常の新規構築では不要。古い4引数版RPCを単独で適用すると、重なり順を保存しないまま成功を返すため、履歴調整前に `db push --include-all` を実行しない。
+
+1. `supabase migration list --linked` と実スキーマを照合する。`furniture.stack_order` が存在し、`furniture_catalog_active_type_unique` がなく、4引数版RPCに後続の変更がないことを確認する。異なる場合は中断する。
+2. `node scripts/reconcile-furniture-stack-order.mjs` が出力したSQLを確認し、対象DBで全体を一括実行する。古いマイグレーションと重なり順対応版RPCの再定義を同じトランザクションで実行し、既存順位の初期化は行わない。失敗時はロールバックし、履歴を変更しない。
+3. インデックス、4引数版RPCの定義・実行権限、既存家具の並べ替えと新規追加後の再読み込みを確認する。成功後に限り `supabase migration repair 20261216110000 --status applied --linked` で履歴を合わせる。SQL成功後に履歴調整だけが失敗した場合は、実スキーマを再確認して履歴調整だけを再試行する。
+4. `supabase db push --include-all --dry-run` で両バージョンが対象外になったことを確認し、残る変更は個別にレビューする。すでに旧RPCで受理された順序は復元できないため、該当する家具は再度並べ替えて保存する。
+
 ## 初期スキーマの適用
 
 ローカルで未使用の環境を用意し、プロジェクトルートで次を実行する。確認メール用の `[local_smtp]` 設定に対応する Supabase CLI v2.108.0 以降を使い、`supabase --version` で確認する。CLI 2.x のバージョンを固定する場合は、各コマンドの `supabase` を `npx --yes supabase@2.108.0` に置き換える。シードは無効で、マイグレーションから空のスキーマを構築する。
