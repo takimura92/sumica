@@ -13,7 +13,7 @@ export function CreateRoomScreen() {
     <ScreenLayout title="部屋登録" align="top" keyboardShouldPersistTaps="handled">
       <Link href="/rooms/templates" asChild>
         <Pressable accessibilityRole="link" className="min-h-12 items-center justify-center rounded-xl border border-border bg-surface px-4 py-3 active:bg-primary-light">
-          <Text className="text-base font-semibold text-primary-dark">テンプレートから選ぶ</Text>
+          <Text className="text-base font-semibold text-primary-dark">似ている部屋から作成</Text>
         </Pressable>
       </Link>
       {templateId && !template && <Text accessibilityRole="alert" className="rounded-xl bg-danger-light p-3 text-text-primary">テンプレートが見つかりません。一から部屋を作成できます。</Text>}

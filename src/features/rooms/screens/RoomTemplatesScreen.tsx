@@ -8,7 +8,7 @@ import { ROOM_TEMPLATES, templateFurniture, templateOpenings, templateVertices }
 export function RoomTemplatesScreen() {
   return (
     <ScreenLayout title="テンプレート選択" align="top" compact>
-      <Text className="text-base text-text-secondary">近い間取りを選ぶと、登録前に形と家具の配置を編集できます。</Text>
+      <Text className="text-base text-text-secondary">自分の部屋に近いレイアウトを選んで、かんたんに登録できます</Text>
       <View className="flex-row flex-wrap justify-between gap-y-3">
         {ROOM_TEMPLATES.map((template, index) => (
           <Pressable key={template.id} accessibilityRole="button" accessibilityLabel={`テンプレート${index + 1}、約${template.areaTatami}畳を選ぶ`}
