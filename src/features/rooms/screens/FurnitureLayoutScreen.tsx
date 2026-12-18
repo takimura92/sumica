@@ -74,21 +74,27 @@ function SavedRoomFurniture({ roomId }: { roomId: string }) {
   );
 }
 
-function FurnitureLayoutEditor({ roomId, vertices, openings, room }: {
+export function FurnitureLayoutEditor({ roomId, vertices, openings, room, initialFurniture, initialAdditionIds, floorMaterial, onSaveDraft, onCancelDraft, embedded = false }: {
   roomId: string;
   vertices: RoomPoint[];
   openings?: RoomOpening[];
   room?: RoomLayout;
+  initialFurniture?: FurniturePlacement[];
+  initialAdditionIds?: string[];
+  floorMaterial?: string | null;
+  onSaveDraft?: (furniture: FurniturePlacement[], additionIds: string[]) => void;
+  onCancelDraft?: () => void;
+  embedded?: boolean;
 }) {
   const bounds = getRoomBounds(vertices);
-  const [layout, setLayout] = useState(() => ({ appliedMove: 0, feedback: '', furniture: roomId === 'demo' ? [
+  const [layout, setLayout] = useState(() => ({ appliedMove: 0, feedback: '', furniture: initialFurniture ?? (roomId === 'demo' ? [
     placeFurniture('bed-0', 'bed', 78, 125),
     placeFurniture('desk-0', 'desk', 308, 68),
     placeFurniture('sofa-0', 'sofa', 254, 312),
-  ] : room?.furniturePlacements ?? [] }));
+  ] : room?.furniturePlacements ?? []) }));
   const { furniture, appliedMove, feedback } = layout;
   const [additionIds, setAdditionIds] = useState(() =>
-    (room?.existingFurniture ?? furniture).map(item => item.id),
+    initialAdditionIds ?? (room?.existingFurniture ?? furniture).map(item => item.id),
   );
   const nativeScrollGesture = useNativeGesture({});
   const scrollGesture = Platform.OS === 'web' ? undefined : nativeScrollGesture;
@@ -153,14 +159,14 @@ function FurnitureLayoutEditor({ roomId, vertices, openings, room }: {
 
   function addFurniture(catalogId: CatalogId, x?: number, y?: number) {
     if (saving.current) return;
-    const id = `${catalogId}-${nextId.current + 1}`;
+    let id: string;
+    do { id = `${catalogId}-${++nextId.current}`; } while (additionIds.includes(id));
     const initial = placeFurniture(id, catalogId, x ?? bounds.x + bounds.width / 2, y ?? bounds.y + bounds.depth / 2);
     const placement = findFurniturePlacement(initial, vertices, bounds, x === undefined);
     if (!placement) {
       setFeedback('家具を置ける位置が見つかりませんでした。');
       return;
     }
-    nextId.current++;
     setFeedback('');
     setFurniture(items => [...items, placement]);
     setAdditionIds(ids => [...ids, id]);
@@ -175,7 +181,7 @@ function FurnitureLayoutEditor({ roomId, vertices, openings, room }: {
       return;
     }
     setFeedback('');
-    if (room) {
+    if (room || onSaveDraft) {
       loadingCatalog.current = true;
       setIsCatalogLoading(true);
       try {
@@ -197,7 +203,7 @@ function FurnitureLayoutEditor({ roomId, vertices, openings, room }: {
   }
 
   async function savePlacement() {
-    if (!room || saving.current || loadingCatalog.current) return;
+    if ((!room && !onSaveDraft) || saving.current || loadingCatalog.current) return;
     const outside = furniture.find(item => !furnitureFitsOutline(item, vertices));
     if (outside) {
       setSelectedId(outside.id);
@@ -208,7 +214,7 @@ function FurnitureLayoutEditor({ roomId, vertices, openings, room }: {
     setIsSaving(true);
     setSaveError('');
     try {
-      const savedIds = new Set(room.furniturePlacements.map(item => item.id));
+      const savedIds = new Set(room?.furniturePlacements.map(item => item.id) ?? []);
       if (furniture.some(item => !savedIds.has(item.id))) {
         const ids = await listActiveFurnitureCatalogIds();
         setAvailableIds(ids);
@@ -219,8 +225,12 @@ function FurnitureLayoutEditor({ roomId, vertices, openings, room }: {
           return;
         }
       }
-      await saveFurnitureLayout(room, furniture, additionIds);
-      router.dismissTo('/');
+      if (onSaveDraft) {
+        onSaveDraft(furniture, additionIds);
+      } else if (room) {
+        await saveFurnitureLayout(room, furniture, additionIds);
+        router.dismissTo('/');
+      }
     } catch (error) {
       setSaveError(typeof error === 'object' && error && 'code' in error && error.code === '40001'
         ? '部屋または家具の配置が更新されています。画面を開き直してください。'
@@ -241,11 +251,10 @@ function FurnitureLayoutEditor({ roomId, vertices, openings, room }: {
     });
   }
 
-  const editor = (
-    <ScreenLayout title="家具配置・編集" align="top" scrollGesture={scrollGesture}>
+  const editorContent = <>
       <View ref={roomView} collapsable={false} className="aspect-square w-full" pointerEvents={isSaving ? 'none' : 'auto'}>
         <LayoutPreview
-          floorMaterial={room?.floor_material}
+          floorMaterial={room?.floor_material ?? floorMaterial}
           vertices={vertices}
           openings={openings}
           furniture={furniture}
@@ -339,20 +348,23 @@ function FurnitureLayoutEditor({ roomId, vertices, openings, room }: {
         )}
       </View>
       {!!saveError && <Text accessibilityRole="alert" className="rounded-xl bg-danger-light p-3 text-text-primary">{saveError}</Text>}
-      {room && <PrimaryButton label="配置を保存" busy={isSaving} disabled={isCatalogLoading} onPress={() => void savePlacement()} />}
-      <ScreenLink
+      {(room || onSaveDraft) && <PrimaryButton label={onSaveDraft ? '配置を反映' : '配置を保存'} busy={isSaving} disabled={isCatalogLoading} onPress={() => void savePlacement()} />}
+      {onCancelDraft ? <EditorButton label="編集をやめる" onPress={onCancelDraft} /> : <ScreenLink
         href={roomId === 'demo' ? '/' : { pathname: '/rooms/[roomId]', params: { roomId } }}
         label={roomId === 'demo' ? 'ホームへ戻る' : '部屋詳細へ戻る'}
         dismissTo
         disabled={isSaving}
-      />
-    </ScreenLayout>
-  );
+      />}
+    </>;
+
+  const editor = embedded
+    ? <View className="gap-5">{editorContent}</View>
+    : <ScreenLayout title="家具配置・編集" align="top" scrollGesture={scrollGesture}>{editorContent}</ScreenLayout>;
 
   const dismissColors = showColors ? () => setShowColors(false) : undefined;
   return (
     <View
-      className="flex-1"
+      className={embedded ? 'w-full' : 'flex-1'}
       onTouchEnd={Platform.OS !== 'web' ? dismissColors : undefined}
       onPointerUp={Platform.OS === 'web' ? dismissColors : undefined}
     >
