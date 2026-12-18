@@ -1,8 +1,11 @@
 import { supabase } from '../../lib/supabase';
+import { groupedTargets, pillowForBed, type BedTarget } from './bed-targets';
 import { getLocalDayBounds, type ActivityType, type MaintenanceEntry } from './maintenance-logs';
 
 export type CleaningTarget = {
   id: string;
+  room_id: string;
+  catalog?: string;
   furniture_id: string | null;
   target_type: 'furniture' | 'individual' | 'place';
   name: string;
@@ -13,6 +16,7 @@ export type CleaningTarget = {
 };
 
 const PAGE_SIZE = 200;
+type FurnitureRelation = { furniture: { furniture_catalog: { furniture_type: string } | null } | null };
 
 export async function fetchFurnitureTargetIds(roomId: string, signal: AbortSignal) {
   if (!supabase) throw new Error('Supabase is not configured.');
@@ -35,7 +39,7 @@ export async function fetchCleaningTargets(signal: AbortSignal, targetId?: strin
   const targets: CleaningTarget[] = [];
   for (let offset = 0; ; offset += PAGE_SIZE) {
     let query = client.from('cleaning_targets')
-      .select('id,furniture_id,target_type,name,default_activity_type,rooms!inner(id,name),maintenance_logs(id,performed_at,activity_type,note),today_logs:maintenance_logs(id,performed_at,activity_type,note)')
+      .select('id,room_id,furniture_id,target_type,name,default_activity_type,furniture(furniture_catalog(furniture_type)),rooms!inner(id,name),maintenance_logs(id,performed_at,activity_type,note),today_logs:maintenance_logs(id,performed_at,activity_type,note)')
       .eq('is_active', true)
       .is('rooms.deleted_at', null)
       .gte('today_logs.performed_at', start)
@@ -51,9 +55,26 @@ export async function fetchCleaningTargets(signal: AbortSignal, targetId?: strin
       .limit(1, { referencedTable: 'maintenance_logs' })
       .range(offset, offset + PAGE_SIZE - 1)
       .abortSignal(signal)
-      .overrideTypes<CleaningTarget[], { merge: false }>();
+      .overrideTypes<(CleaningTarget & FurnitureRelation)[], { merge: false }>();
     if (error) throw error;
-    targets.push(...data);
-    if (data.length < PAGE_SIZE) return targets;
+    targets.push(...data.map(({ furniture, ...row }) => ({ ...row, catalog: furniture?.furniture_catalog?.furniture_type })));
+    if (data.length < PAGE_SIZE) return targetId ? targets : groupedTargets(targets);
   }
+}
+
+export async function getOrCreatePillow(bed: BedTarget) {
+  if (!supabase || !bed.furniture_id) throw new Error('Missing bed');
+  const { data, error } = await supabase.from('cleaning_targets')
+    .select('id,room_id,furniture_id,target_type,name,furniture(furniture_catalog(furniture_type))')
+    .eq('room_id', bed.room_id).eq('is_active', true).in('target_type', ['individual', 'furniture'])
+    .overrideTypes<(BedTarget & FurnitureRelation)[], { merge: false }>();
+  if (error) throw error;
+  const existing = pillowForBed(bed, data.map(row => ({ ...row, catalog: row.furniture?.furniture_catalog?.furniture_type })));
+  if (existing) return existing.id;
+  const result = await supabase.from('cleaning_targets').insert({
+    room_id: bed.room_id, furniture_id: bed.furniture_id, target_type: 'individual',
+    name: '枕', default_activity_type: 'washing',
+  }).select('id').single();
+  if (result.error) throw result.error;
+  return result.data.id as string;
 }
