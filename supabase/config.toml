@@ -381,6 +381,9 @@ inspector_port = 8083
 # The Deno major version to use.
 deno_version = 2
 
+[functions.notification-reminders]
+verify_jwt = true
+
 [functions.outdoor-weather]
 verify_jwt = true
 

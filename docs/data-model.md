@@ -253,6 +253,7 @@ erDiagram
         uuid profile_id FK
         uuid notification_setting_id FK
         uuid cleaning_target_id FK
+        text notification_type
         text title
         text body
         text status
@@ -556,22 +557,19 @@ Expo Push Notificationsの送信先。
 | `id` | `uuid` | PK、DEFAULT `gen_random_uuid()` | 不可 | レコードの識別子 |
 | `profile_id` | `uuid` | FK → `profiles.id`（CASCADE） | 不可 | 所有者のプロフィール |
 | `expo_push_token` | `text` | UNIQUE | 不可 | Expoの通知送信先トークン |
+| `installation_id` | `uuid` | UNIQUE | 可 | インストール固有の秘密の識別子 |
+| `auth_session_id` | `uuid` | ― | 可 | 登録時の認証セッション |
 | `device_name` | `text` | ― | 可 | 端末の表示名 |
 | `created_at` | `timestamptz` | DEFAULT `now()` | 不可 | 作成日時 |
 | `updated_at` | `timestamptz` | DEFAULT `now()` | 不可 | 最終更新日時。更新トリガーで設定 |
 
 #### 同じ端末でアカウントを切り替えるとき
 
-Expo Pushトークンは端末上のアプリの通知先を示す。同じトークンがアカウントAの行に残っている間は、アカウントBの行に登録できない。通知機能を実装するときは、以下の手順で旧アカウントの登録を解除してから新アカウントで登録する。
-
-1. サインアウトやアカウント切り替えを始めたら、その端末でのトークン登録・更新を止め、進行中の登録処理があれば完了を待つ。
-2. 旧アカウントのセッションが有効なうちに、旧プロフィールIDと、その端末で登録済みのトークンを条件に `push_tokens` を削除する。他の端末の行は残す。削除が成功し、DBに該当行がなければサインアウトへ進む。
-3. 削除に失敗した場合はサインアウトと切り替えを完了せず、再試行できるようにする。既にセッションが失効していた場合は旧アカウントで再認証して解除する。
-4. 新アカウントのログイン後に通知権限を確認し、その端末のトークンを登録する。一意制約により登録できない場合は通知の設定が完了していないことを表示し、旧アカウントでの登録解除後に再試行する。トークンを知っているだけで他人の行を移管できる処理は提供しない。
+端末登録はインストール固有の秘密のUUIDと認証セッションに紐付ける。認証済みクライアントは登録・解除RPCを利用する。同じ端末でアカウントを切り替えると旧登録を廃止して新しいIDで登録できるが、トークンを知っているだけでは別のインストールに移管できない。旧形式の未紐付けトークンや終了した認証セッションには配信しない。ログアウト時は端末の登録を停止し、そのインストールIDを廃止して再登録を禁止する。通信障害で解除を確認できなければ、端末に再試行情報を保持し、次回ログイン時に解除してから新しいIDで登録する。
 
 ### `notifications`
 
-通知の送信予定・送信履歴。 `(notification_setting_id, profile_id)` は同じ所有者の設定を参照する。指定された清掃対象も同一所有者に属する。`sent` は通知サービスの受理を表す。端末への到達は別途扱う。
+通知の送信予定・送信履歴。掃除リマインダーはアカウント全体の有効設定と掃除履歴から毎日17時（日本時間）に14日以上未掃除の対象をサーバーが判定して作成する。アカウント全体の掃除リマインダー設定は専用RPCで変更し、発行済み通知の設定行を直接削除・変更できないようにする。所有者・対象・日本時間の日付で発行済み通知の重複を防ぎ、`processing` は配信処理のために行を確保した状態を表す。送信許可は端末を予約して `delivery_started_at` を設定した時点で確定する。 `(notification_setting_id, profile_id)` は同じ所有者の設定を参照する。指定された清掃対象も同一所有者に属する。`sent` は通知サービスの受理を表す。端末への到達は別途扱う。
 
 | カラム名 | データ型 | 制約・初期値 | NULL許容 | メモ |
 | --- | --- | --- | --- | --- |
@@ -579,10 +577,13 @@ Expo Pushトークンは端末上のアプリの通知先を示す。同じト�
 | `profile_id` | `uuid` | FK → `profiles.id`（CASCADE） | 不可 | 所有者のプロフィール |
 | `notification_setting_id` | `uuid` | FK → `notification_settings.id`（複合） | 不可 | 同じ所有者の通知設定 |
 | `cleaning_target_id` | `uuid` | FK → `cleaning_targets.id`（NO ACTION） | 可 | 対象となる清掃対象 |
+| `notification_type` | `text` | 設定時の通知種類 | 不可 | 送信時の種類の保持 |
 | `title` | `text` | ― | 不可 | 表示用の見出し |
 | `body` | `text` | ― | 不可 | 通知の本文 |
-| `status` | `text` | DEFAULT `'pending'`、`pending` / `sent` / `failed` / `cancelled` | 不可 | 配信処理の状態 |
+| `status` | `text` | DEFAULT `'pending'`、`pending` / `processing` / `sent` / `failed` / `cancelled` | 不可 | 配信処理の状態 |
 | `scheduled_at` | `timestamptz` | ― | 不可 | 送信予定日時 |
+| `inbox_visible` | `boolean` | DEFAULT true | 不可 | アプリ内通知としての表示状態 |
+| `delivery_started_at` | `timestamptz` | ― | 可 | 外部配信の許可を確定した日時 |
 | `sent_at` | `timestamptz` | ― | 可 | 通知サービスが送信要求を受理した日時 |
 | `created_at` | `timestamptz` | DEFAULT `now()` | 不可 | 作成日時 |
 | `updated_at` | `timestamptz` | DEFAULT `now()` | 不可 | 最終更新日時。更新トリガーで設定 |

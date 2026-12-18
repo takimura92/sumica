@@ -11,6 +11,7 @@ import { Footer, footerTab } from '../components/Footer';
 import { LoadingSpinner } from '../components/LoadingSpinner';
 import { ScreenLayout } from '../components/ScreenLayout';
 import { AuthProvider, useAuth } from '../features/auth/AuthProvider';
+import { NotificationInboxProvider } from '../features/notifications/NotificationInbox';
 import { legacyConfirmation } from '../lib/supabase';
 
 function RootNavigator() {
@@ -21,6 +22,7 @@ function RootNavigator() {
   const confirmationHandled = useRef(false);
   const signedIn = !!session && !recoveryLink;
   const showFooter = signedIn && !!footerTab(path);
+  const notificationProfileId = signedIn ? session.user.id : undefined;
 
   useEffect(() => {
     if (isLoading || !legacyConfirmation || recoveryLink || confirmationHandled.current) return;
@@ -40,38 +42,41 @@ function RootNavigator() {
   }
 
   return (
-    <View className="flex-1 bg-background">
-      {signedIn && <AppHeader />}
-      <SafeAreaInsetsContext.Provider value={signedIn ? { ...insets, top: 0, bottom: showFooter ? 0 : insets.bottom } : insets}>
-        <Stack screenOptions={{ headerShown: false }}>
-          <Stack.Protected guard={!session && !recoveryLink} redirectTo={recoveryLink ? "(auth)/reset-password" : "(tabs)"}>
-            <Stack.Screen name="(auth)/signin" />
-            <Stack.Screen name="(auth)/signup" />
-          </Stack.Protected>
-          <Stack.Protected guard={!session || !!recoveryLink}>
-            <Stack.Screen name="(auth)/reset-password" />
-          </Stack.Protected>
-          <Stack.Protected guard={signedIn} redirectTo={recoveryLink ? "(auth)/reset-password" : "(auth)/signin"}>
-            <Stack.Screen name="(tabs)" />
-            <Stack.Screen name="cleaning/history" />
-            <Stack.Screen name="cleaning/[targetId]/index" />
-            <Stack.Screen name="cleaning/[targetId]/record" />
-            <Stack.Screen name="environment/input" />
-            <Stack.Screen name="risk-assessment/priorities" />
-            <Stack.Screen name="rooms/new" />
-            <Stack.Screen name="rooms/templates" />
-            <Stack.Screen name="rooms/[roomId]/index" />
-            <Stack.Screen name="rooms/[roomId]/furniture" />
-            <Stack.Screen name="settings/[section]" />
-            <Stack.Screen name="settings/account" />
-            <Stack.Screen name="settings/notifications" />
-            <Stack.Screen name="settings/region" />
-            <Stack.Screen name="settings/signout" />
-          </Stack.Protected>
-        </Stack>
-      </SafeAreaInsetsContext.Provider>
-      {showFooter && <Footer path={path} />}
-    </View>
+    <NotificationInboxProvider key={notificationProfileId ?? 'signed-out'} profileId={notificationProfileId}>
+      <View className="flex-1 bg-background">
+        {signedIn && <AppHeader />}
+        <SafeAreaInsetsContext.Provider value={signedIn ? { ...insets, top: 0, bottom: showFooter ? 0 : insets.bottom } : insets}>
+          <Stack screenOptions={{ headerShown: false }}>
+            <Stack.Protected guard={!session && !recoveryLink} redirectTo={recoveryLink ? "(auth)/reset-password" : "(tabs)"}>
+              <Stack.Screen name="(auth)/signin" />
+              <Stack.Screen name="(auth)/signup" />
+            </Stack.Protected>
+            <Stack.Protected guard={!session || !!recoveryLink}>
+              <Stack.Screen name="(auth)/reset-password" />
+            </Stack.Protected>
+            <Stack.Protected guard={signedIn} redirectTo={recoveryLink ? "(auth)/reset-password" : "(auth)/signin"}>
+              <Stack.Screen name="(tabs)" />
+              <Stack.Screen name="cleaning/history" />
+              <Stack.Screen name="cleaning/[targetId]/index" />
+              <Stack.Screen name="cleaning/[targetId]/record" />
+              <Stack.Screen name="environment/input" />
+              <Stack.Screen name="risk-assessment/priorities" />
+              <Stack.Screen name="rooms/new" />
+              <Stack.Screen name="rooms/templates" />
+              <Stack.Screen name="rooms/[roomId]/index" />
+              <Stack.Screen name="rooms/[roomId]/furniture" />
+              <Stack.Screen name="settings/[section]" />
+              <Stack.Screen name="settings/account" />
+              <Stack.Screen name="settings/notifications" />
+              <Stack.Screen name="notifications" options={{ presentation: 'transparentModal', contentStyle: { backgroundColor: 'transparent' } }} />
+              <Stack.Screen name="settings/region" />
+              <Stack.Screen name="settings/signout" />
+            </Stack.Protected>
+          </Stack>
+        </SafeAreaInsetsContext.Provider>
+        {showFooter && <Footer path={path} />}
+      </View>
+    </NotificationInboxProvider>
   );
 }
 
