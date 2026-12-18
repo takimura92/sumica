@@ -60,7 +60,14 @@ export function CleaningTargetRow({ target, previous, onRecorded }: Props) {
         setEntries(current => current.filter(entry => entry.id !== completed.id));
       } else {
         const entry = await recordMaintenance(target.id, activity);
-        onRecorded?.();
+        if (onRecorded) {
+          if (!entry.created && entry.activity_type !== activity) {
+            setError('今日はすでに' + ACTIVITY_LABELS[entry.activity_type] + 'が記録されています。' + ACTIVITY_LABELS[activity] + 'は保存されませんでした。');
+          } else {
+            onRecorded();
+          }
+          return;
+        }
         setEntries(current => [entry, ...current.filter(item => item.id !== entry.id)]
           .sort((a, b) => Date.parse(b.performed_at) - Date.parse(a.performed_at)));
       }
@@ -72,7 +79,7 @@ export function CleaningTargetRow({ target, previous, onRecorded }: Props) {
     }
   }
 
-  if (onRecorded && completed) return null;
+
   return (
     <View className="rounded-xl border border-border bg-surface px-3 py-1.5">
       <View className="flex-row items-center gap-3">

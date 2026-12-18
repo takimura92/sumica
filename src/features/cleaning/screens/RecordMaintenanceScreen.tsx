@@ -25,6 +25,7 @@ function MaintenanceForm({ target, draft, onChangeDraft, onSave }: {
 }) {
   const existing = target.today_logs[0];
   const bed = isBed(target);
+  const showActivity = !bed || (!!existing && existing.activity_type !== 'cleaning');
   const activity = bed && !existing ? 'cleaning' : draft?.activity ?? existing?.activity_type ?? target.default_activity_type;
   const note = draft?.note ?? existing?.note ?? '';
   const { state, save } = useRecordMaintenance(target.id, existing);
@@ -48,8 +49,8 @@ function MaintenanceForm({ target, draft, onChangeDraft, onSave }: {
           </>
         ) : (
           <>
-            {!bed && <Text className="font-semibold text-text-primary">作業の種類</Text>}
-            {!bed && <View className="flex-row flex-wrap gap-2">
+            {showActivity && <Text className="font-semibold text-text-primary">作業の種類</Text>}
+            {showActivity && <View className="flex-row flex-wrap gap-2">
               {ACTIVITIES.map(value => (
                 <Pressable
                   key={value}

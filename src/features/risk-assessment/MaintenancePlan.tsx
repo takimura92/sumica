@@ -8,9 +8,9 @@ import { groupByRecord, priorityLevel, type Task } from './maintenance';
 
 function PriorityRow({ task, rank }: { task: Task; rank?: number }) {
   const level = priorityLevel(task);
-  const { target, activity, method, days, ratio, last } = task;
+  const { target, activity, method, days, daysFromDue, last } = task;
   const action = ACTIVITY_LABELS[activity];
-  const timing = ratio !== null ? timingLabel((ratio - 1) * days) : null;
+  const timing = daysFromDue !== null ? timingLabel(daysFromDue) : null;
   const previous = last ? '前回 ' + new Date(last).toLocaleDateString('ja-JP') : null;
   const interval = `${days === 3.5 ? '3日半' : days + '日'}ごと`;
 

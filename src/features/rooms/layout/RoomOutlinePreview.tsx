@@ -226,12 +226,6 @@ export function RoomOutlinePreview({ floorMaterial, vertices, openings = [], fur
                 </View>
               );
             })}
-            {warningIds && furniture.filter(item => warningIds.has(item.id)).map(item => (
-              <View key={'alert-' + item.id} pointerEvents="none" className="absolute -ml-2.5 -mt-2.5 rounded-full bg-surface"
-                style={{ left: xPosition(item.x), top: yPosition(item.y) }}>
-                <CircleAlert size={20} color={String(danger)} />
-              </View>
-            ))}
             {/* Keep individual buttons for keyboard and screen reader activation. */}
             {onFurniturePress && width > 0 && (
               <Pressable
@@ -251,6 +245,14 @@ export function RoomOutlinePreview({ floorMaterial, vertices, openings = [], fur
                 }}
               />
             )}
+            {warningIds && furniture.filter(item => warningIds.has(item.id)).map(item => (
+              <Pressable key={'alert-' + item.id} accessible={false} focusable={false} tabIndex={-1}
+                disabled={!onFurniturePress} onPress={() => onFurniturePress?.(item.id)}
+                className="absolute -ml-2.5 -mt-2.5 rounded-full bg-surface"
+                style={{ left: xPosition(item.x), top: yPosition(item.y) }}>
+                <CircleAlert size={20} color={String(danger)} />
+              </Pressable>
+            ))}
           </View>
         )}
         {drag && width > 0 && roomWalls(vertices).map(({ start, end }, index) => (

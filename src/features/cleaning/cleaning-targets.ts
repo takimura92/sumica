@@ -1,5 +1,5 @@
 import { supabase } from '../../lib/supabase';
-import { groupedTargets, pillowForBed, type BedTarget } from './bed-targets';
+import { groupedTargets, type BedTarget } from './bed-targets';
 import { getLocalDayBounds, type ActivityType, type MaintenanceEntry } from './maintenance-logs';
 
 export type CleaningTarget = {
@@ -62,19 +62,10 @@ export async function fetchCleaningTargets(signal: AbortSignal, targetId?: strin
   }
 }
 
-export async function getOrCreatePillow(bed: BedTarget) {
+export async function getOrCreatePillow(bed: BedTarget, signal: AbortSignal) {
   if (!supabase || !bed.furniture_id) throw new Error('Missing bed');
-  const { data, error } = await supabase.from('cleaning_targets')
-    .select('id,room_id,furniture_id,target_type,name,furniture(furniture_catalog(furniture_type))')
-    .eq('room_id', bed.room_id).eq('is_active', true).in('target_type', ['individual', 'furniture'])
-    .overrideTypes<(BedTarget & FurnitureRelation)[], { merge: false }>();
+  const { data, error } = await supabase.rpc('get_or_create_pillow', { p_bed_target: bed.id }).abortSignal(signal);
   if (error) throw error;
-  const existing = pillowForBed(bed, data.map(row => ({ ...row, catalog: row.furniture?.furniture_catalog?.furniture_type })));
-  if (existing) return existing.id;
-  const result = await supabase.from('cleaning_targets').insert({
-    room_id: bed.room_id, furniture_id: bed.furniture_id, target_type: 'individual',
-    name: '枕', default_activity_type: 'washing',
-  }).select('id').single();
-  if (result.error) throw result.error;
-  return result.data.id as string;
+  if (typeof data !== 'string') throw new Error('Missing pillow');
+  return data;
 }

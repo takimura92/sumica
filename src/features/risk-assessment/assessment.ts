@@ -83,17 +83,20 @@ function dailyTrend(days: number[], now: number, readings: IndoorReading[], task
 }
 
 export async function loadAssessment(room: RoomLayout, signal: AbortSignal, includeTrend = false) {
-  const date = new Date();
-  const days = Array.from({ length: WINDOW }, (_, i) =>
-    new Date(date.getFullYear(), date.getMonth(), date.getDate() - WINDOW + 1 + i).getTime());
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  start.setDate(start.getDate() - WINDOW + 1);
   const [readings, { targets, history }] = await Promise.all([
-    (includeTrend ? indoorHistory(room.id, days[0], signal)
+    (includeTrend ? indoorHistory(room.id, start.getTime(), signal)
       : getLatestIndoorReading(room.id).then(item => item ? [item] : [])).catch(() => undefined),
     loadTargets(room.id, signal, includeTrend),
   ]);
   const reading = readings ? readings[0] ?? null : undefined;
   const climate = analyzeClimate(reading ?? null);
-  const now = Date.now();
+  const date = new Date();
+  const now = date.getTime();
+  const days = Array.from({ length: WINDOW }, (_, i) =>
+    new Date(date.getFullYear(), date.getMonth(), date.getDate() - WINDOW + 1 + i).getTime());
   const tasks = prioritize(targets.flatMap(target => analyzeTarget(target, now, climate.reasons)));
   const vertices = room.shape_vertices;
   // 配置図で外枠を片側10座標単位広げて壁にかかる家具。実測の隙間ではない。

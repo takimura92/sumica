@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
-import { groupedTargets, pillowForBed } from '../src/features/cleaning/bed-targets.ts';
+import { groupedTargets } from '../src/features/cleaning/bed-targets.ts';
 import { analyzeClimate, analyzeDf, calculateMpi } from '../src/features/risk-assessment/climate.ts';
 import { allergenAdvice, careAdvice, climateAdvice, growthLabel, miteAdvice, timingLabel } from '../src/features/risk-assessment/guidance.ts';
 import { analyzeTarget, analyzeDust, analyzeAllergens, groupByRecord, maintenanceTrend, dueRatio, prioritize, priorityLevel, todayPriorities, warningReason } from '../src/features/risk-assessment/maintenance.ts';
@@ -34,6 +34,8 @@ test('グラフは掃除の目安との差とダニの増減を言葉で示す',
   assert.equal(timingLabel(sample(5).daysFromDue), '目安まであと2日');
   assert.equal(timingLabel(sample(6.5).daysFromDue), '目安まであと12時間');
   assert.equal(timingLabel(sample(7).daysFromDue), 'そろそろです');
+  const [overdue] = analyzeTarget(target('ベッド', { cleaning: ago(12) }), now, []);
+  assert.equal(timingLabel(overdue.daysFromDue), '目安を5日超過');
   assert.equal(timingLabel(sample(10).daysFromDue), '目安を3日超過');
   assert.deepEqual([0.5, 1, 2].map(growthLabel), ['減少の予測', '横ばいの予測', '増加の予測']);
 });
@@ -206,14 +208,9 @@ test('ベッドは一括、枕だけが独立し、別室の布団と既存履�
   const other = { ...parts[4], room_id: 'other' };
   const result = groupedTargets([bed, pillow, ...parts, other]);
   assert.deepEqual(result, [bed, pillow, other]);
-  assert.equal(pillowForBed(bed, result), pillow);
   assert.equal(parts[0].latest.cleaning, ago(20));
   const tasks = result.slice(0, 2).flatMap(t => analyzeTarget(t, now, []));
   assert.deepEqual(tasks.map(t => [t.activity, t.days, Boolean(t.warning)]), [['cleaning', 7, false], ['washing', 7, true]]);
-  const second = { ...bed, id: 'second', furniture_id: 'second' };
-  const linked = { ...pillow, name: '枕', furniture_id: 'second' };
-  assert.equal(pillowForBed(bed, [...result, second, linked]), undefined);
-  assert.equal(pillowForBed(second, [...result, second, linked]), linked);
 });
 
 test('間取りは通常の家具画像と床の模様を保持し、対象だけにアイコンを重ねる', () => {
@@ -222,4 +219,6 @@ test('間取りは通常の家具画像と床の模様を保持し、対象だ�
   assert.match(source, /href=\{floor.image\}/);
   assert.match(source, /furniture.filter\(item => warningIds.has\(item.id\)\)/);
   assert.match(source, /<CircleAlert size=\{20\} color=\{String\(danger\)\}/);
+  assert.ok(source.indexOf("key={'alert-' + item.id}") > source.indexOf('hitFurniture(furniture, point)'));
+  assert.match(source, /onPress=\{\(\) => onFurniturePress\?\.\(item.id\)\}/);
 });

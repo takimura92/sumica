@@ -1,5 +1,5 @@
-import { router } from 'expo-router';
-import { useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import type { BedTarget } from '../bed-targets';
@@ -7,15 +7,29 @@ import { getOrCreatePillow } from '../cleaning-targets';
 
 export function BedActions({ bed }: { bed: BedTarget }) {
   const [state, setState] = useState<'idle' | 'loading' | 'error'>('idle');
+  const request = useRef<AbortController | null>(null);
+  useFocusEffect(useCallback(() => {
+    setState('idle');
+    return () => {
+      request.current?.abort();
+      request.current = null;
+    };
+  }, []));
+
   async function openPillow() {
-    if (state === 'loading') return;
+    if (request.current) return;
+    const controller = new AbortController();
+    request.current = controller;
     setState('loading');
     try {
-      const targetId = await getOrCreatePillow(bed);
+      const targetId = await getOrCreatePillow(bed, controller.signal);
+      if (controller.signal.aborted) return;
       setState('idle');
       router.push({ pathname: '/cleaning/[targetId]/record', params: { targetId, activity: 'washing', from: 'bed' } });
     } catch {
-      setState('error');
+      if (!controller.signal.aborted) setState('error');
+    } finally {
+      if (request.current === controller) request.current = null;
     }
   }
   return (

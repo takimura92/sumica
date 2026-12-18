@@ -1,5 +1,6 @@
 import { Link, router, useFocusEffect, type Href } from 'expo-router';
 import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import CircleAlert from 'lucide-react-native/icons/circle-alert';
 import Plus from 'lucide-react-native/icons/plus';
 import { useCallback, useRef, useState } from 'react';
 import { Image, Platform, Pressable, ScrollView, Text, View } from 'react-native';
@@ -14,6 +15,7 @@ import { getLocalDayBounds } from '../../cleaning/maintenance-logs';
 import { taskAdvice } from '../../risk-assessment/guidance';
 import { todayPriorities } from '../../risk-assessment/maintenance';
 import { RoomLoading2D } from '../../rooms/components/RoomLoading2D';
+import { hitFurniture } from '../../rooms/layout/layout-geometry';
 import { RoomOutlinePreview } from '../../rooms/layout/RoomOutlinePreview';
 import { listRooms, loadRoom, type RoomLayout } from '../../rooms/room-data';
 
@@ -94,6 +96,18 @@ export function HomeScreen() {
 
   const savedRoom = room && room !== 'failed' ? room : null;
   const latest = typeof assessment === 'object' ? assessment : null;
+  const danger = useCSSVariable('--color-danger');
+  const placements = savedRoom?.furniturePlacements ?? [];
+  const visibleWarnings = new Set(latest?.warningIds);
+  const coveredWarnings = placements.filter(item =>
+    visibleWarnings.has(item.id) && hitFurniture(placements, item)?.id !== item.id);
+  for (const item of coveredWarnings) visibleWarnings.delete(item.id);
+  const openFurniture = targetIds && ((furnitureId: string) => {
+    const targetId = targetIds.get(furnitureId);
+    router.navigate(targetId
+      ? { pathname: '/cleaning/[targetId]/record', params: { targetId, from: 'home' } }
+      : { pathname: '/cleaning', params: { furnitureId } });
+  });
   const priorities = latest ? todayPriorities(latest.tasks, Date.parse(getLocalDayBounds().start)) : [];
   const assessmentLabel = room === null ? '部屋未登録'
     : assessment === 'failed' ? '分析を読み込めませんでした'
@@ -158,14 +172,19 @@ export function HomeScreen() {
                       vertices={savedRoom.shape_vertices}
                       openings={savedRoom.room_structures}
                       furniture={savedRoom.furniturePlacements}
-                      warningIds={latest?.warningIds}
-                      onFurniturePress={targetIds && (furnitureId => {
-                        const targetId = targetIds.get(furnitureId);
-                        router.navigate(targetId
-                          ? { pathname: '/cleaning/[targetId]/record', params: { targetId, from: 'home' } }
-                          : { pathname: '/cleaning', params: { furnitureId } });
-                      })}
+                      warningIds={visibleWarnings}
+                      onFurniturePress={openFurniture}
                     />
+                    {coveredWarnings.map(item => (
+                      <Pressable key={item.id} accessibilityRole="button" disabled={!openFurniture}
+                        accessibilityLabel={item.name + 'を優先して掃除、記録を開く'}
+                        className="min-h-11 flex-row items-center gap-2 px-2"
+                        onPress={() => openFurniture?.(item.id)}>
+                        <CircleAlert size={20} color={String(danger)} />
+                        <Text className="flex-1 font-semibold text-text-primary">{item.name}</Text>
+                        <Text className="font-semibold text-primary-dark">記録</Text>
+                      </Pressable>
+                    ))}
                   </View>
                 ) : room === undefined ? <RoomLoading2D /> : (
                   <Text className="px-4 py-3 text-center text-sm text-text-primary">

@@ -75,7 +75,8 @@ export function analyzeTarget(target: Target, now: number, reasons: readonly str
   return tasks.map(plan => {
     const last = target.latest[plan.activity];
     const ratio = dueRatio(last, plan.days, now);
-    return { ...plan, target, last, ratio, warning: warningReason(ratio, reasons) };
+    const daysFromDue = ratio === null || !last ? null : (now - Date.parse(last) - plan.days * 86400000) / 86400000;
+    return { ...plan, target, last, ratio, daysFromDue, warning: warningReason(ratio, reasons) };
   });
 }
 
@@ -124,7 +125,7 @@ export function maintenanceTrend(tasks: Task[], history: Map<string, number[]>, 
     const ratio = (at - last) / (86400000 * days);
     if (value === null || ratio > value) {
       value = ratio;
-      daysFromDue = (at - last) / 86400000 - days;
+      daysFromDue = (at - last - days * 86400000) / 86400000;
       detail = `${target.name}・${method}（目安${days}日）`;
     }
   }
