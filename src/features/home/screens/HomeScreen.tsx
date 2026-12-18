@@ -7,36 +7,17 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCSSVariable } from 'uniwind';
 
 import { Skeleton, SkeletonBlock } from '../../../components/Skeleton';
-import { supabase } from '../../../lib/supabase';
+import { loadAssessment, type Assessment } from '../../risk-assessment/assessment';
 import { fetchFurnitureTargetIds } from '../../cleaning/cleaning-targets';
+import { CleaningTargetRow } from '../../cleaning/components/CleaningTargetRow';
+import { getLocalDayBounds } from '../../cleaning/maintenance-logs';
+import { taskAdvice } from '../../risk-assessment/guidance';
+import { todayPriorities } from '../../risk-assessment/maintenance';
 import { RoomLoading2D } from '../../rooms/components/RoomLoading2D';
 import { RoomOutlinePreview } from '../../rooms/layout/RoomOutlinePreview';
 import { listRooms, loadRoom, type RoomLayout } from '../../rooms/room-data';
 
 const REGISTRATION_PREVIEW = require('../../../../assets/room-registration-preview.png');
-const RISK_LABELS: Record<string, string> = { low: '低い', medium: 'やや高い', high: '高い' };
-const ASSESSMENT_DATE = new Intl.DateTimeFormat('ja-JP', { month: 'long', day: 'numeric' });
-
-type HomeAssessment = {
-  risk_level: string;
-  assessed_at: string;
-  assessment_type: string;
-  risk_factors: { id: string; title: string; description: string; score_contribution: number | null }[];
-};
-
-async function loadAssessment(roomId: string, signal: AbortSignal): Promise<HomeAssessment | null> {
-  if (!supabase) throw new Error('Supabase is not configured.');
-
-  const { data, error } = await supabase.from('risk_assessments')
-    .select('risk_level,assessed_at,assessment_type,risk_factors(id,title,description,score_contribution)')
-    .eq('room_id', roomId).eq('assessment_scope', 'room')
-    .order('assessed_at', { ascending: false }).order('id').limit(1)
-    .order('score_contribution', { referencedTable: 'risk_factors', ascending: false, nullsFirst: false })
-    .abortSignal(signal).maybeSingle();
-  if (error) throw error;
-  return data;
-}
-
 function HomeLink({ href, label }: { href: Href; label: string }) {
   const color = String(useCSSVariable('--color-primary-dark'));
 
@@ -54,7 +35,7 @@ export function HomeScreen() {
   const insets = useSafeAreaInsets();
   const buttonTextColor = useCSSVariable('--color-text-on-primary');
   const [room, setRoom] = useState<RoomLayout | 'failed' | null>();
-  const [assessment, setAssessment] = useState<HomeAssessment | 'loading' | 'failed' | null>('loading');
+  const [assessment, setAssessment] = useState<Assessment | 'loading' | 'failed' | null>('loading');
   const [targetIds, setTargetIds] = useState<Map<string, string>>();
   const request = useRef<AbortController | null>(null);
   const assessmentRoomId = useRef<string | undefined>(undefined);
@@ -86,7 +67,7 @@ export function HomeScreen() {
             );
           }
           try {
-            const latest = await loadAssessment(layout.id, signal);
+            const latest = await loadAssessment(layout, signal);
             if (!signal.aborted) setAssessment(latest);
           } catch {
             if (!signal.aborted) setAssessment('failed');
@@ -113,19 +94,15 @@ export function HomeScreen() {
 
   const savedRoom = room && room !== 'failed' ? room : null;
   const latest = typeof assessment === 'object' ? assessment : null;
-  const risk = latest && RISK_LABELS[latest.risk_level];
-  let assessmentLabel = room === null ? '部屋未登録' : '未評価';
-  if (assessment === 'failed') {
-    assessmentLabel = '評価を取得できませんでした';
-  } else if (latest) {
-    assessmentLabel = latest.assessment_type === 'unavailable' || !risk ? '評価不能' : `ダニの繁殖しやすさ・${risk}`;
-  }
-  const topFactor = latest?.assessment_type === 'partial'
-    ? latest.risk_factors.find(factor => factor.score_contribution !== null)?.title
-    : latest?.risk_factors[0]?.title;
-  const unscoredFactors = latest?.assessment_type === 'partial'
-    ? latest.risk_factors.filter(factor => factor.score_contribution === null)
-    : [];
+  const priorities = latest ? todayPriorities(latest.tasks, Date.parse(getLocalDayBounds().start)) : [];
+  const assessmentLabel = room === null ? '部屋未登録'
+    : assessment === 'failed' ? '分析を読み込めませんでした'
+    : latest?.warnings.length ? `優先したいお手入れが${latest.warnings.length}件あります`
+    : latest?.due.length ? taskAdvice(latest.due[0])
+    : latest && latest.reading === undefined ? '室内の記録を読み込めませんでした'
+    : latest?.climate.favorable ? '室内の湿気を確認しましょう'
+    : latest?.climate.df == null ? '室内の温度と湿度を確認しましょう'
+    : '今回の温湿度で注意が必要な項目はありません';
 
   return (
     <View className="flex-1 bg-background" style={{ paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }}>
@@ -139,22 +116,13 @@ export function HomeScreen() {
                   <SkeletonBlock className="mt-1 h-4 w-32" />
                 </Skeleton>
               ) : <Text className="text-sm font-semibold text-text-primary">{assessmentLabel}</Text>}
-              {latest && (
-                <Text numberOfLines={1} className="text-xs text-text-secondary">
-                  {ASSESSMENT_DATE.format(new Date(latest.assessed_at))}{latest.assessment_type === 'partial' ? '・暫定評価' : ''}{topFactor ? `・${topFactor}` : ''}
-                </Text>
+              {!!latest?.warnings.length && (
+                <Text className="text-xs font-semibold text-danger">{latest.warnings[0].target.name}・{latest.warnings[0].method}</Text>
               )}
             </View>
-            {latest && <HomeLink href="/risk-assessment" label="評価を見る" />}
+            {latest && <HomeLink href="/analytics" label="分析を見る" />}
             {savedRoom && <HomeLink href={{ pathname: '/environment/input', params: { roomId: savedRoom.id } }} label="環境情報を入力" />}
-            {unscoredFactors.length > 0 && (
-              <View className="mt-2 w-full gap-1 border-t border-border pt-2">
-                <Text className="text-xs font-semibold text-text-primary">不足・未算出の要因</Text>
-                {unscoredFactors.map(({ id, title, description }) => (
-                  <Text key={id} className="text-xs text-text-secondary">{title}　{description}</Text>
-                ))}
-              </View>
-            )}
+
           </View>
 
           <View>
@@ -190,6 +158,7 @@ export function HomeScreen() {
                       vertices={savedRoom.shape_vertices}
                       openings={savedRoom.room_structures}
                       furniture={savedRoom.furniturePlacements}
+                      warningIds={latest?.warningIds}
                       onFurniturePress={targetIds && (furnitureId => {
                         const targetId = targetIds.get(furnitureId);
                         router.navigate(targetId
@@ -215,14 +184,21 @@ export function HomeScreen() {
             )}
           </View>
 
-          <View className="flex-row flex-wrap items-center justify-between gap-x-2 rounded-xl border border-border bg-surface px-3 py-2">
-            <View className="min-w-28 flex-1 gap-0.5">
-              <Text accessibilityRole="header" className="text-sm font-semibold text-text-primary">今日の掃除</Text>
-              <Text className="text-xs text-text-secondary">
-                {savedRoom?.furniturePlacements.length ? '間取りの家具をタップして掃除を記録' : '掃除一覧から清掃の記録を確認'}
-              </Text>
+          <View className="gap-2">
+            <View className="flex-row items-center justify-between">
+              <Text accessibilityRole="header" className="text-lg font-bold text-text-primary">今日の掃除</Text>
+              <HomeLink href={{ pathname: '/cleaning', params: { furnitureId: '' } }} label="掃除一覧" />
             </View>
-            <HomeLink href={{ pathname: '/cleaning', params: { furnitureId: '' } }} label="掃除一覧" />
+            {priorities.map(task => (
+              <CleaningTargetRow key={task.target.id + task.activity}
+                target={{ id: task.target.id, name: task.target.name, default_activity_type: task.activity }}
+                previous={task.last} onRecorded={reload} />
+            ))}
+            {!priorities.length && (
+              <Text className="text-sm text-text-secondary">{assessment === 'loading' ? '記録を確認しています…'
+                : latest?.tasks.some(task => task.ratio !== null) ? '今日のおすすめはすべて記録済みです。'
+                : '掃除一覧で記録すると、優先したい作業がここに表示されます。'}</Text>
+            )}
           </View>
         </View>
       </ScrollView>
