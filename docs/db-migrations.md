@@ -40,7 +40,25 @@ Preview・Productionへの反映経路は環境構築時に決める。適用前
 
 ### 枕の清掃対象マイグレーションのトランザクション実行
 
-`20261218090000_get_or_create_pillow.sql` が `LOCK TABLE can only be used in transaction blocks` で停止した場合は、履歴と実スキーマを確認する。枕用インデックスとRPCが未作成であることを確認し、元のSQL全体を `begin;` と `commit;` で囲んで一括実行する。成功後にインデックス・RPC・実行権限を確認し、`supabase migration repair 20261218090000 --status applied --linked` で履歴を合わせる。続けて `supabase db push --include-all --dry-run` で残りを確認する。
+`20261218090000_get_or_create_pillow.sql` が `LOCK TABLE can only be used in transaction blocks` で停止した場合は、履歴と実スキーマを確認する。枕用インデックスとRPCが未作成であることを確認し、次のバックアップと元のSQL全体を同じ `begin;` と `commit;` の間で一括実行する。清掃対象・履歴をロックして保持し、バックアップの件数を確認してから元のSQLを実行する。成功後にインデックス・RPC・実行権限を確認し、`supabase migration repair 20261218090000 --status applied --linked` で履歴を合わせる。続けて `supabase db push --include-all --dry-run` で残りを確認する。
+
+バックアップ例（実行先を確認済みの管理者用。バックアップ名は環境ごとに一意にする）。
+
+```sql
+begin;
+lock table public.cleaning_targets, public.maintenance_logs in share row exclusive mode;
+create table sumica_private.pillow_targets_before_20261218090000 as
+select * from public.cleaning_targets where target_type = 'individual'
+  and name in ('枕', 'まくら', '枕カバー', 'まくらカバー');
+create table sumica_private.pillow_logs_before_20261218090000 as
+select l.id, l.cleaning_target_id from public.maintenance_logs l
+join sumica_private.pillow_targets_before_20261218090000 t on t.id = l.cleaning_target_id;
+revoke all on sumica_private.pillow_targets_before_20261218090000,
+  sumica_private.pillow_logs_before_20261218090000 from public, anon, authenticated;
+-- 件数と対応を確認後、元のマイグレーションSQLをここで実行して commit する。
+```
+
+復旧が必要な場合は、更新を停止した状態で保存した履歴IDと元の清掃対象IDを照合し、該当する履歴だけを元の対象へ戻す。対象の有効状態と一意制約も復旧計画に含め、移行後に追加された履歴を上書きしない。適用済みでバックアップが存在しない環境は、移行前バックアップを確認する。
 
 ## 初期スキーマの適用
 
@@ -80,3 +98,11 @@ select 'room_templates', id, jsonb_array_length(shape_vertices)
 from public.room_templates
 where jsonb_array_length(shape_vertices) > 50;
 ```
+
+## テンプレート登録の要求ID
+
+`20261218150000` は共有DBで適用済みの通知マイグレーションに割り当てる。部屋テンプレートの初回登録・旧列からの移行は `20261219100000_protect_template_room_requests.sql` に集約する。このSQLが部屋テーブルをロックし、旧列の移行からRPCの置換・旧列の削除までを同じトランザクションで実行する。旧版で書き換えられた要求IDの正当性は移行時に復元できないため、旧版を適用済みの場合は適用前にバックアップと既存の対応関係を確認する。
+
+### 通知との番号重複の解消
+
+旧バージョン `20261218150000` が通知またはテンプレートのどちらかとして記録された環境がある。両方の機能を含む新規環境では通知の元SQLとテンプレートの `20261219100000` を順に適用する。既存環境では `20261219110000_reconcile_notification_migration.sql` が通知列の存在を検証し、テンプレート側の旧バージョンしか適用されていない場合に通知の基盤を作成する。適用前に履歴の name、実スキーマ、バックアップを確認する。履歴の手動変更や再適用は、実スキーマの照合を行ってから判断する。

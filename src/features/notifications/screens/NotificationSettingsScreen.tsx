@@ -26,11 +26,11 @@ export function NotificationSettingsScreen() {
 
   const loadSettings = useCallback(() => {
     request.current?.abort();
-    if (!profileId) return;
+    if (!profileId || busy.current) return;
     const controller = new AbortController();
     request.current = controller;
     setEnabled('loading');
-    void getReminderEnabled(controller.signal).then(value => {
+    void getReminderEnabled(profileId, controller.signal).then(value => {
       if (!controller.signal.aborted) setEnabled(value);
     }, () => {
       if (!controller.signal.aborted) setEnabled('error');
@@ -48,19 +48,20 @@ export function NotificationSettingsScreen() {
   async function changeEnabled(next: boolean) {
     if (!profileId || busy.current) return;
     busy.current = true;
+    request.current?.abort();
     setSaving(true);
     setMessage('');
     try {
       if (next) {
         const status = await registerPushDevice(profileId, true);
         setDeviceStatus(status);
-        if (status === 'permission_required' || status === 'error' || status === 'idle') {
-          setMessage('端末の通知許可と接続を確認して、もう一度お試しください。');
-          return;
+        if (status === 'permission_required' || status === 'error' || status === 'configuration_missing') {
+          setMessage('端末へのプッシュ通知は準備できていません。アプリ内では通知を確認できます。');
         }
       }
-      await setReminderEnabled(next);
+      const confirmed = await setReminderEnabled(profileId, next);
       setEnabled(next);
+      if (!confirmed) setMessage('通知はオフになりました。配信確定済みの通知は、処理が完了するまで届く場合があります。');
     } catch {
       setMessage('通知設定を保存できませんでした。もう一度お試しください。');
     } finally {
@@ -93,6 +94,9 @@ export function NotificationSettingsScreen() {
           </View>
           {enabled && deviceStatus === 'permission_required' && (
             <PrimaryButton label="端末の通知を許可する" busy={saving} onPress={() => void changeEnabled(true)} />
+          )}
+          {enabled && deviceStatus === 'error' && (
+            <PrimaryButton label="端末の通知登録を再試行" busy={saving} onPress={() => void changeEnabled(true)} />
           )}
         </>}
         {!!message && <Text accessibilityRole="alert" className="text-text-primary">{message}</Text>}

@@ -1,13 +1,18 @@
 import Constants, { ExecutionEnvironment } from 'expo-constants';
+import * as Crypto from 'expo-crypto';
 import * as Device from 'expo-device';
+import type { DevicePushToken } from 'expo-notifications';
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 
 import { supabase } from '../../lib/supabase';
+import { waitForNotificationDelivery } from './notification-data';
 
 export type PushDeviceStatus = 'idle' | 'registered' | 'permission_required' | 'unsupported' | 'configuration_missing' | 'error';
 
 const TOKEN_KEY_PREFIX = 'sumica.push.';
+const INSTALLATION_KEY = 'sumica.push-installation';
+const INSTALLATION_OWNER_KEY = 'sumica.push-installation-owner';
 let activeProfile: string | null = null;
 let queue: Promise<unknown> = Promise.resolve();
 
@@ -30,26 +35,51 @@ async function unregisterStoredToken(profileId: string) {
   if (Platform.OS === 'web') return;
   const key = TOKEN_KEY_PREFIX + profileId;
   const token = await SecureStore.getItemAsync(key);
-  if (!token) return;
+  const storedInstallation = await SecureStore.getItemAsync(INSTALLATION_KEY);
+  if (!token && !storedInstallation) return;
+  const installation = await getInstallation();
   if (!supabase) throw new Error('Supabase is not configured.');
-  const { error } = await supabase.from('push_tokens').delete()
-    .eq('profile_id', profileId).eq('expo_push_token', token);
+  const { error } = await supabase.rpc('release_notification_device', {
+    p_expected_owner: profileId, p_installation: installation, p_legacy_token: token,
+  });
   if (error) throw error;
-  const { data, error: lookupError } = await supabase.from('push_tokens')
-    .select('id').eq('profile_id', profileId).eq('expo_push_token', token).maybeSingle();
-  if (lookupError || data) throw lookupError ?? new Error('Could not unregister this device.');
+  const client = supabase;
+  const confirmed = await waitForNotificationDelivery(async () => {
+    const { data, error: pendingError } = await client.rpc('notification_device_delivery_pending', {
+      p_expected_owner: profileId, p_installation: installation,
+    });
+    if (pendingError) throw pendingError;
+    return data === true;
+  });
+  if (!confirmed) throw new Error('Device delivery is still being confirmed');
   await SecureStore.deleteItemAsync(key);
 }
 
-export function registerPushDevice(profileId: string, requestPermission = false): Promise<PushDeviceStatus> {
+async function getInstallation() {
+  const existing = await SecureStore.getItemAsync(INSTALLATION_KEY);
+  if (existing) return existing;
+  const installation = Crypto.randomUUID();
+  await SecureStore.setItemAsync(INSTALLATION_KEY, installation);
+  return installation;
+}
+
+export function registerPushDevice(profileId: string, requestPermission = false, devicePushToken?: DevicePushToken): Promise<PushDeviceStatus> {
   return runSerially(async () => {
     if (activeProfile !== profileId) return 'idle';
     if (!canUsePushNotifications()) return 'unsupported';
-    const projectId = Constants.easConfig?.projectId ?? Constants.expoConfig?.extra?.eas?.projectId
-      ?? process.env.EXPO_PUBLIC_EAS_PROJECT_ID;
-    if (!projectId || !supabase) return 'configuration_missing';
-
     try {
+      if (!supabase) return 'configuration_missing';
+      const installation = await getInstallation();
+      const previousOwner = await SecureStore.getItemAsync(INSTALLATION_OWNER_KEY);
+      if (activeProfile !== profileId) return 'idle';
+      if (previousOwner !== profileId) {
+        await unregisterStoredToken(profileId);
+        await SecureStore.setItemAsync(INSTALLATION_OWNER_KEY, profileId);
+      }
+      if (activeProfile !== profileId) return 'idle';
+      const projectId = Constants.easConfig?.projectId ?? Constants.expoConfig?.extra?.eas?.projectId
+        ?? process.env.EXPO_PUBLIC_EAS_PROJECT_ID;
+      if (!projectId) return 'configuration_missing';
       const notifications = await import('expo-notifications');
       if (Platform.OS === 'android') {
         await notifications.setNotificationChannelAsync('reminders', {
@@ -66,18 +96,16 @@ export function registerPushDevice(profileId: string, requestPermission = false)
         return 'permission_required';
       }
       if (activeProfile !== profileId) return 'idle';
-      const { data: token } = await notifications.getExpoPushTokenAsync({ projectId });
+      const { data: token } = await notifications.getExpoPushTokenAsync({ projectId, devicePushToken });
       if (activeProfile !== profileId) return 'idle';
       const key = TOKEN_KEY_PREFIX + profileId;
-      const previous = await SecureStore.getItemAsync(key);
-      if (previous && previous !== token) await unregisterStoredToken(profileId);
       // Persist before the request so a partial failure can still be cleaned up at logout.
       await SecureStore.setItemAsync(key, token);
-      const { error } = await supabase.from('push_tokens').upsert({
-        profile_id: profileId,
-        expo_push_token: token,
-        device_name: Device.modelName ?? null,
-      }, { onConflict: 'expo_push_token' });
+      if (activeProfile !== profileId) return 'idle';
+      const { error } = await supabase.rpc('register_notification_device', {
+        p_expected_owner: profileId, p_installation: installation,
+        p_token: token, p_device_name: Device.modelName ?? null,
+      });
       if (error) throw error;
       return 'registered';
     } catch {

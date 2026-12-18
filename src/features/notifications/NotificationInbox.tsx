@@ -28,6 +28,8 @@ export function NotificationInboxProvider({ profileId, children }: PropsWithChil
 
   const refresh = useCallback(() => {
     if (!profileId || request.current) return;
+    setLoading(true);
+    setError(false);
     const controller = new AbortController();
     request.current = controller;
     void listNotifications(controller.signal).then(items => {

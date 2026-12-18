@@ -39,8 +39,8 @@ export function usePushNotifications(profileId: string | undefined, onReceived: 
       receivedSubscription = notifications.addNotificationReceivedListener(notification => {
         if (active && notification.request.content.data?.profile_id === registeredProfile) onReceived();
       });
-      tokenSubscription = notifications.addPushTokenListener(() => {
-        if (active) void registerPushDevice(registeredProfile);
+      tokenSubscription = notifications.addPushTokenListener(token => {
+        if (active) void registerPushDevice(registeredProfile, false, token);
       });
       const last = await notifications.getLastNotificationResponseAsync();
       if (active && last) onResponse(last);

@@ -21,7 +21,7 @@ export function SignOutScreen() {
       try {
         await removePushDevice(session.user.id);
         const { error } = await client.auth.signOut({ scope: 'local' });
-        if (error) setHasError(true);
+        if (error) throw error;
       } catch {
         setPushProfile(session.user.id);
         setHasError(true);
