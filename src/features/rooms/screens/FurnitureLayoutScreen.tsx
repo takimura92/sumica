@@ -323,8 +323,8 @@ function FurnitureLayoutEditor({ roomId, vertices, openings, room }: {
         )}
         {selected && (
             <View className="flex-row flex-wrap gap-2 border-t border-border pt-3">
-              <EditorButton label="90°回転" onPress={() => changeSelected(item => ({
-                ...item, rotation: (item.rotation + 90) % 360,
+              <EditorButton label="45°回転" onPress={() => changeSelected(item => ({
+                ...item, rotation: (item.rotation + 45) % 360,
               }))} />
               <EditorButton label="縮小" onPress={() => resizeSelected(-0.1)} disabled={scale <= minimumScale} />
               <EditorButton label="拡大" onPress={() => resizeSelected(0.1)} disabled={scale >= maximumScale} />

@@ -13,7 +13,7 @@ for (const [catalog_id, width, depth, dx, dy] of [
   ['beanBag', 60, 60, 25, 25],
 ]) {
   test(`${catalog_id} の透明部分では回転後も奥の家具を選べる`, () => {
-    for (const rotation of [0, 90, 180, 270]) {
+    for (let rotation = 0; rotation < 360; rotation += 45) {
       const front = { id: 'front', catalog_id, width, depth, rotation, x: 150, y: 200 };
       const angle = rotation * Math.PI / 180;
       const point = (x, y) => ({
