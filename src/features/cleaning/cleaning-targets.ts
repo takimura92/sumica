@@ -1,4 +1,6 @@
 import { supabase } from '../../lib/supabase';
+import type { RoomSummary } from '../rooms/room-data';
+import { isLayoutlessRoomType } from '../rooms/room-types';
 import { groupedTargets, type BedTarget } from './bed-targets';
 import { getLocalDayBounds, type ActivityType, type MaintenanceEntry } from './maintenance-logs';
 
@@ -60,6 +62,47 @@ export async function fetchCleaningTargets(signal: AbortSignal, targetId?: strin
     targets.push(...data.map(({ furniture, ...row }) => ({ ...row, catalog: furniture?.furniture_catalog?.furniture_type })));
     if (data.length < PAGE_SIZE) return targetId ? targets : groupedTargets(targets);
   }
+}
+
+export async function ensureWetRoomCleaningTargets(rooms: RoomSummary[], targets: CleaningTarget[], signal: AbortSignal) {
+  const coveredRooms = new Set(targets.filter(target => target.target_type === 'place' && !target.furniture_id).map(target => target.room_id));
+  const missingRooms = rooms.filter(room => isLayoutlessRoomType(room.room_type) && !coveredRooms.has(room.id));
+  if (!missingRooms.length) return false;
+  const client = supabase;
+  if (!client) throw new Error('Supabase is not configured.');
+
+  // Reuse earlier targets (including inactive ones) so their history stays attached.
+  const { data: existing, error: readError } = await client.from('cleaning_targets')
+    .select('id,room_id,is_active')
+    .eq('target_type', 'place').is('furniture_id', null)
+    .in('room_id', missingRooms.map(room => room.id))
+    .order('created_at').order('id').abortSignal(signal);
+  if (readError) throw readError;
+  if (signal.aborted) return false;
+
+  const reactivateIds: string[] = [];
+  const additions = missingRooms.flatMap(room => {
+    const saved = existing.find(target => target.room_id === room.id && target.is_active)
+      ?? existing.find(target => target.room_id === room.id);
+    if (saved) {
+      if (!saved.is_active) reactivateIds.push(saved.id);
+      return [];
+    }
+    // Use the room ID for the default place target. Concurrent devices and the backfill use the same ID.
+    return [{ id: room.id, room_id: room.id, target_type: 'place', name: room.name + '全体', default_activity_type: 'cleaning' }];
+  });
+
+  if (reactivateIds.length) {
+    const { error } = await client.from('cleaning_targets').update({ is_active: true })
+      .in('id', reactivateIds).abortSignal(signal);
+    if (error) throw error;
+  }
+  if (additions.length) {
+    const { error } = await client.from('cleaning_targets')
+      .upsert(additions, { onConflict: 'id', ignoreDuplicates: true }).abortSignal(signal);
+    if (error) throw error;
+  }
+  return true;
 }
 
 export async function getOrCreatePillow(bed: BedTarget, signal: AbortSignal) {

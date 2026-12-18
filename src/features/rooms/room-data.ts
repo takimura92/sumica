@@ -1,9 +1,10 @@
 import { supabase } from '../../lib/supabase';
 import { furnitureCatalog, type CatalogId, type FurniturePlacement } from './layout/furniture-catalog';
 import { furniturePayload, inStackOrder } from './layout/furniture-order';
+import { isLayoutlessRoomType } from './room-types';
 import type { RoomOpening, RoomPoint } from './layout/room-outline';
 
-export type RoomSummary = { id: string; name: string; room_type: string };
+export type RoomSummary = { id: string; name: string; room_type: string; layout_enabled: boolean };
 export type RoomLayout = RoomSummary & {
   updated_at: string;
   shape_vertices: RoomPoint[] | null;
@@ -26,7 +27,7 @@ function roomClient() {
 }
 
 export async function listRooms(signal?: AbortSignal): Promise<RoomSummary[]> {
-  const query = roomClient().from('rooms').select('id,name,room_type').is('deleted_at', null).order('name').order('id');
+  const query = roomClient().from('rooms').select('id,name,room_type,layout_enabled').is('deleted_at', null).order('name').order('id');
   const { data, error } = await (signal ? query.abortSignal(signal) : query);
   if (error) throw error;
   return data;
@@ -42,7 +43,7 @@ export async function listActiveFurnitureCatalogIds(): Promise<CatalogId[]> {
 
 export async function loadRoom(id: string): Promise<RoomLayout> {
   const { data, error } = await roomClient().from('rooms')
-    .select('id,name,room_type,updated_at,shape_vertices,floor_material,furniture_configured_at,room_structures(id,structure_type,x,y,width,depth,rotation),furniture(id,name,color,stack_order,x,y,width,depth,rotation,furniture_catalog(furniture_type))')
+    .select('id,name,room_type,layout_enabled,updated_at,shape_vertices,floor_material,furniture_configured_at,room_structures(id,structure_type,x,y,width,depth,rotation),furniture(id,name,color,stack_order,x,y,width,depth,rotation,furniture_catalog(furniture_type))')
     .is('furniture.deleted_at', null)
     .order('created_at', { referencedTable: 'furniture' }).order('id', { referencedTable: 'furniture' })
     .eq('id', id).is('deleted_at', null).single();
@@ -79,6 +80,12 @@ export async function saveFurnitureLayout(room: RoomLayout, placements: Furnitur
 }
 
 export async function saveRoom(room: RoomLayout | undefined, roomType: string, vertices: RoomPoint[] | null, openings: RoomOpening[], floorMaterial: string | null): Promise<string> {
+  const preserveExistingLayout = room?.room_type === roomType && room.shape_vertices !== null;
+  if (isLayoutlessRoomType(roomType) && !preserveExistingLayout) {
+    if (room?.existingFurniture.length || room?.room_structures.length) throw new Error('Room layout contains items');
+    vertices = null;
+    openings = [];
+  }
   let name = room?.name ?? roomType;
   if (room?.room_type !== roomType) {
     const rooms = await listRooms();

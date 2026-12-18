@@ -14,6 +14,7 @@ import {
   type RoomOpening, type RoomPoint,
 } from '../layout/room-outline';
 import { saveRoom, type RoomLayout } from '../room-data';
+import { isLayoutlessRoomType } from '../room-types';
 
 const INPUT_CLASS = 'min-h-12 rounded-xl border border-border bg-surface px-3 text-base text-text-primary';
 const OPENING_NAMES = { window: '窓', door: 'ドア' };
@@ -46,12 +47,27 @@ export function RoomSettingsForm({ room, onSaved, onSavingChange }: {
   const [feedback, setFeedback] = useState('');
   const [saving, setSaving] = useState(false);
   const busy = useRef(false);
+  const preserveExistingLayout = room?.room_type === roomType && room.shape_vertices !== null;
+  const withoutLayout = isLayoutlessRoomType(roomType) && !preserveExistingLayout;
   const walls = roomWalls(vertices ?? []);
   const cannotSave = saving || editingOutline || !!placement || openingIndex !== null || !roomType.trim();
   const editingOpening = openingIndex === null ? undefined : openings[openingIndex];
 
   function toggleDropdown(dropdown: 'type' | 'floor') {
     setOpenDropdown(current => current === dropdown ? null : dropdown);
+  }
+
+  function selectRoomType(value: string) {
+    setOpenDropdown(null);
+    if (isLayoutlessRoomType(value) && value !== room?.room_type && (room?.existingFurniture.length || room?.room_structures.length)) {
+      setFeedback('間取りなしに変更する前に、配置済みの家具・窓・ドアを確認してください。');
+      return;
+    }
+    setRoomType(value);
+    setEditingOutline(false);
+    setPlacement(null);
+    setOpeningIndex(null);
+    setFeedback('');
   }
 
   function beginPlacement(kind: RoomOpening['structure_type'], index?: number) {
@@ -146,15 +162,17 @@ export function RoomSettingsForm({ room, onSaved, onSavingChange }: {
 
   async function save() {
     if (cannotSave || busy.current) return;
-    if (openings.some(opening => locateOpening(walls, opening) < 0)) {
+    const savedVertices = withoutLayout ? null : vertices;
+    const savedOpenings = withoutLayout ? [] : openings;
+    if (savedOpenings.some(opening => locateOpening(walls, opening) < 0)) {
       setFeedback('壁から外れた窓・ドアを配置し直してから保存してください。');
       return;
     }
-    if (openings.some(opening => opening.structure_type === 'door' && !doorSwingFits(walls, locateOpening(walls, opening), opening))) {
+    if (savedOpenings.some(opening => opening.structure_type === 'door' && !doorSwingFits(walls, locateOpening(walls, opening), opening))) {
       setFeedback('開閉範囲が収まらないドアがあります。幅か位置を調整してから保存してください。');
       return;
     }
-    const outside = vertices && room?.existingFurniture.find(item => !furnitureFitsOutline(item, vertices));
+    const outside = savedVertices && room?.existingFurniture.find(item => !furnitureFitsOutline(item, savedVertices));
     if (outside) {
       setFeedback(`「${outside.name}」が新しい間取りに収まりません。「家具配置・編集」で移動または縮小してから、間取りを編集し直してください。`);
       return;
@@ -164,9 +182,9 @@ export function RoomSettingsForm({ room, onSaved, onSavingChange }: {
     onSavingChange?.(true);
     setFeedback('');
     try {
-      const id = await saveRoom(room, roomType, vertices, openings, floorMaterial || null);
+      const id = await saveRoom(room, roomType, savedVertices, savedOpenings, floorMaterial || null);
       const furnitureRoute = { pathname: '/rooms/[roomId]/furniture' as const, params: { roomId: id } };
-      if (vertices && !room?.isFurnitureConfigured) {
+      if (savedVertices && !room?.isFurnitureConfigured) {
         if (onSaved) {
           onSaved();
           router.push(furnitureRoute);
@@ -191,61 +209,65 @@ export function RoomSettingsForm({ room, onSaved, onSavingChange }: {
     <View className="gap-5" pointerEvents={saving ? 'none' : 'auto'}>
       <RoomSettingDropdown label="部屋の種類" placeholder="種類を選ぶ" value={roomType} options={ROOM_TYPES}
         expanded={openDropdown === 'type'} onToggle={() => toggleDropdown('type')}
-        onSelect={value => { setRoomType(value); setOpenDropdown(null); }} />
+        onSelect={selectRoomType} />
       <RoomSettingDropdown label="床材" placeholder="床材を選ぶ" value={floorMaterial} options={floorOptions}
         expanded={openDropdown === 'floor'} onToggle={() => toggleDropdown('floor')}
         onSelect={value => { setFloorMaterial(value); setOpenDropdown(null); }} />
-      <View className="gap-3" onStartShouldSetResponderCapture={() => { setOpenDropdown(null); return false; }}>
-        <View className="flex-row flex-wrap items-center justify-between gap-2">
-          <Text accessibilityRole="header" className="text-lg font-semibold text-text-primary">部屋の形</Text>
-          {!editingOutline && <Choice label={vertices ? '形を編集' : '間取りを作る'} onPress={() => {
-            setOpenDropdown(null);
-            setPlacement(null);
-            setOpeningIndex(null);
-            setWallIndex(index => Math.max(0, index));
-            setEditingOutline(true);
-          }} />}
-        </View>
-        {editingOutline ? (
-          <RoomOutlineEditor floorMaterial={floorMaterial}
-            initialOutline={{ vertices: vertices ?? DEFAULT_ROOM_OUTLINE, openings, wall: wallIndex }}
-            furniture={room?.furniturePlacements}
-            existingFurniture={room?.existingFurniture}
-            onApply={outline => {
-              setVertices(outline.vertices);
-              setOpenings(outline.openings);
-              setWallIndex(outline.wall);
-              setOpeningIndex(null);
+      {withoutLayout ? (
+        <Text className="text-base text-text-primary">この場所は間取りなしで登録し、掃除一覧で管理できます。</Text>
+      ) : (
+        <View className="gap-3" onStartShouldSetResponderCapture={() => { setOpenDropdown(null); return false; }}>
+          <View className="flex-row flex-wrap items-center justify-between gap-2">
+            <Text accessibilityRole="header" className="text-lg font-semibold text-text-primary">部屋の形</Text>
+            {!editingOutline && <Choice label={vertices ? '形を編集' : '間取りを作る'} onPress={() => {
+              setOpenDropdown(null);
               setPlacement(null);
-              setEditingOutline(false);
-              setFeedback('');
-            }}
-            onCancel={() => setEditingOutline(false)}
-          />
-        ) : (
-          <>
-            {vertices && (
-              <>
-                <RoomOutlinePreview floorMaterial={floorMaterial} vertices={vertices} openings={openings} furniture={room?.furniturePlacements}
-                  selectedWall={placement ? -1 : wallIndex}
-                  onWallPress={placement ? placeOnWall : undefined} onOpeningPress={editOpening} onOpeningDrop={dropOpening} />
-                {!placement && openings.length > 0 && <Text className="text-sm text-text-secondary">窓・ドアは長押しして移動できます。</Text>}
-                <View className="flex-row flex-wrap gap-2">
-                  <Choice label="窓を追加" selected={placement?.kind === 'window' && placement.index === undefined} onPress={() => beginPlacement('window')} />
-                  <Choice label="ドアを追加" selected={placement?.kind === 'door' && placement.index === undefined} onPress={() => beginPlacement('door')} />
-                  {placement && <Choice label="配置をやめる" onPress={() => { setPlacement(null); setFeedback(''); }} />}
-                </View>
-                {placement && <Text className="text-sm text-primary-dark">{OPENING_NAMES[placement.kind]}を置く位置を間取りの壁でタップしてください。</Text>}
-                {!!feedback && placement && <Text accessibilityRole="alert" className="text-text-primary">{feedback}</Text>}
-              </>
-            )}
-            <View className="flex-row flex-wrap gap-2">
-              {vertices && openings.length === 0 && <Choice label="間取りなし" onPress={() => { setVertices(null); setWallIndex(0); setPlacement(null); }} />}
-            </View>
-          </>
-        )}
-      </View>
-      {vertices && openings.length > 0 && !editingOutline && (
+              setOpeningIndex(null);
+              setWallIndex(index => Math.max(0, index));
+              setEditingOutline(true);
+            }} />}
+          </View>
+          {editingOutline ? (
+            <RoomOutlineEditor floorMaterial={floorMaterial}
+              initialOutline={{ vertices: vertices ?? DEFAULT_ROOM_OUTLINE, openings, wall: wallIndex }}
+              furniture={room?.furniturePlacements}
+              existingFurniture={room?.existingFurniture}
+              onApply={outline => {
+                setVertices(outline.vertices);
+                setOpenings(outline.openings);
+                setWallIndex(outline.wall);
+                setOpeningIndex(null);
+                setPlacement(null);
+                setEditingOutline(false);
+                setFeedback('');
+              }}
+              onCancel={() => setEditingOutline(false)}
+            />
+          ) : (
+            <>
+              {vertices && (
+                <>
+                  <RoomOutlinePreview floorMaterial={floorMaterial} vertices={vertices} openings={openings} furniture={room?.furniturePlacements}
+                    selectedWall={placement ? -1 : wallIndex}
+                    onWallPress={placement ? placeOnWall : undefined} onOpeningPress={editOpening} onOpeningDrop={dropOpening} />
+                  {!placement && openings.length > 0 && <Text className="text-sm text-text-secondary">窓・ドアは長押しして移動できます。</Text>}
+                  <View className="flex-row flex-wrap gap-2">
+                    <Choice label="窓を追加" selected={placement?.kind === 'window' && placement.index === undefined} onPress={() => beginPlacement('window')} />
+                    <Choice label="ドアを追加" selected={placement?.kind === 'door' && placement.index === undefined} onPress={() => beginPlacement('door')} />
+                    {placement && <Choice label="配置をやめる" onPress={() => { setPlacement(null); setFeedback(''); }} />}
+                  </View>
+                  {placement && <Text className="text-sm text-primary-dark">{OPENING_NAMES[placement.kind]}を置く位置を間取りの壁でタップしてください。</Text>}
+                  {!!feedback && placement && <Text accessibilityRole="alert" className="text-text-primary">{feedback}</Text>}
+                </>
+              )}
+              <View className="flex-row flex-wrap gap-2">
+                {vertices && openings.length === 0 && !room?.existingFurniture.length && <Choice label="間取りなし" onPress={() => { setVertices(null); setWallIndex(0); setPlacement(null); }} />}
+              </View>
+            </>
+          )}
+        </View>
+      )}
+      {!withoutLayout && vertices && openings.length > 0 && !editingOutline && (
         <View className="gap-3 rounded-2xl border border-border bg-surface p-4">
           <Text accessibilityRole="header" className="text-lg font-semibold text-text-primary">窓・ドア</Text>
           {openings.map((opening, index) => {

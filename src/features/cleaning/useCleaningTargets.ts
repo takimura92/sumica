@@ -2,7 +2,7 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 
 import { listRooms, type RoomSummary } from '../rooms/room-data';
-import { fetchCleaningTargets, type CleaningTarget } from './cleaning-targets';
+import { ensureWetRoomCleaningTargets, fetchCleaningTargets, type CleaningTarget } from './cleaning-targets';
 import { getLocalDayBounds } from './maintenance-logs';
 
 type TargetState = { status: 'loading' | 'error' } | { status: 'ready'; targets: CleaningTarget[]; rooms: RoomSummary[] };
@@ -19,14 +19,14 @@ export function useCleaningTargets(targetId?: string) {
     void Promise.all([
       fetchCleaningTargets(controller.signal, targetId),
       targetId ? [] : listRooms(controller.signal),
-    ]).then(
-      ([targets, rooms]) => {
-        if (!controller.signal.aborted) setState({ status: 'ready', targets, rooms });
-      },
-      () => {
-        if (!controller.signal.aborted) setState({ status: 'error' });
-      },
-    );
+    ]).then(async ([targets, rooms]) => {
+      if (controller.signal.aborted) return;
+      const initialized = !targetId && await ensureWetRoomCleaningTargets(rooms, targets, controller.signal);
+      const updatedTargets = initialized ? await fetchCleaningTargets(controller.signal) : targets;
+      if (!controller.signal.aborted) setState({ status: 'ready', targets: updatedTargets, rooms });
+    }).catch(() => {
+      if (!controller.signal.aborted) setState({ status: 'error' });
+    });
   }, [targetId]);
 
   useFocusEffect(useCallback(() => {
