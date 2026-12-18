@@ -380,6 +380,8 @@ erDiagram
 
 `save_room_layout` は `rooms` と窓・ドアを1トランザクションで保存する。床材を受け取るオーバーロードは同じトランザクション内で `rooms.floor_material` も更新する。既存の構造物のIDを維持し、編集時は読み込み時の `rooms.updated_at` と照合する。実行権限は `authenticated` に付与し、呼び出し元の権限と既存の所有者RLSを適用する。
 
+部屋の形状が変わった場合は、同じトランザクションで家具を論理削除し、関連する清掃対象を無効化して `furniture_configured_at` をクリアする。清掃履歴は保持する。
+
 | カラム名 | データ型 | 制約・初期値 | NULL許容 | メモ |
 | --- | --- | --- | --- | --- |
 | `id` | `uuid` | PK、DEFAULT `gen_random_uuid()` | 不可 | レコードの識別子 |
