@@ -68,7 +68,7 @@ function CreateRoomForm({ ownerId, templateId }: { ownerId?: string; templateId?
   return (
     <GestureHandlerRootView className="flex-1">
       <ScreenLayout title="部屋登録" align="top" keyboardShouldPersistTaps="handled" scrollGesture={scrollGesture}>
-        <ScreenLink href="/rooms/templates" label="似ている部屋から作成" disabled={completed || saving || checking || pendingLocked || separateRoom || pending === undefined || pending === 'failed'} />
+        <ScreenLink href="/rooms/templates" label="似ている部屋から作成" tutorialTarget="room-template" disabled={completed || saving || checking || pendingLocked || separateRoom || pending === undefined || pending === 'failed'} />
         {templateId && !template && !separateRoom && <Text accessibilityRole="alert" className="rounded-xl bg-danger-light p-3 text-text-primary">テンプレートが見つかりません。一から部屋を作成できます。</Text>}
         {(pending === 'failed' || pendingLocked) && !completed && !checking && !saving && !separateRoom && (
           <View className="gap-2">

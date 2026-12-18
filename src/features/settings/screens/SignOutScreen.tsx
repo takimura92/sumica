@@ -50,7 +50,11 @@ export function SignOutScreen() {
         busy={isSubmitting}
         onPress={signOut}
       />
-      <ScreenLink href="/settings" label="設定へ戻る" disabled={isSubmitting} dismissTo />
+      <ScreenLink
+        href={session?.user.user_metadata.onboarding_region_pending === true ? '/onboarding/region' : '/settings'}
+        label={session?.user.user_metadata.onboarding_region_pending === true ? '地域設定へ戻る' : '設定へ戻る'}
+        disabled={isSubmitting} dismissTo
+      />
     </ScreenLayout>
   );
 }

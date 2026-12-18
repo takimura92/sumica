@@ -6,12 +6,13 @@ import { LoadingSpinner } from '../../../components/LoadingSpinner';
 import { PrimaryButton } from '../../../components/PrimaryButton';
 import { ScreenLayout } from '../../../components/ScreenLayout';
 import { ScreenLink } from '../../../components/ScreenLink';
+import { supabase } from '../../../lib/supabase';
 import { useAuth } from '../../auth/AuthProvider';
 import { getOutdoorWeather, WeatherLookupError } from '../get-outdoor-weather';
 import { findRegions, getRegion, getSavedRegionId, HOMONYMOUS_REGION_NAMES, regionDisplayName, RegionSettingsError, saveRegion } from '../regions';
 import type { OutdoorWeather, Region } from '../types';
 
-export function RegionSettingsScreen() {
+export function RegionSettingsScreen({ initialSetup = false }: { initialSetup?: boolean }) {
   const { session, isLoading: isAuthLoading } = useAuth();
   const userId = session?.user.id;
   const placeholderColor = useCSSVariable('--color-text-secondary');
@@ -34,6 +35,7 @@ export function RegionSettingsScreen() {
   const isSavingRef = useRef(false);
   const weatherRequest = useRef(0);
   const lookupRequest = useRef(0);
+  const activeLookup = useRef<number | null>(null);
   const sessionGeneration = useRef(0);
   const savedRegionId = savedRegion?.id;
 
@@ -77,7 +79,7 @@ export function RegionSettingsScreen() {
   }, [userId, isAuthLoading]);
 
   useEffect(() => {
-    if (!savedRegionId) return;
+    if (initialSetup || !savedRegionId) return;
     const request = ++weatherRequest.current;
     void (async () => {
       await Promise.resolve();
@@ -91,7 +93,7 @@ export function RegionSettingsScreen() {
       } finally { if (request === weatherRequest.current) setIsWeatherLoading(false); }
     })();
     return () => { weatherRequest.current += 1; };
-  }, [savedRegionId, weatherRetryCount]);
+  }, [initialSetup, savedRegionId, weatherRetryCount]);
 
   const isReady = !!session && !isLoading && loadedUserId === userId;
   const canSave = !!matchedRegion && matchedRegion.id !== savedRegionId && !isSaving;
@@ -117,8 +119,9 @@ export function RegionSettingsScreen() {
   }
 
   async function handleLookup() {
-    if (!isReady || isSaving || isLookingUp || matchedRegion || regionCandidates.length || !prefecture.trim() || !municipality.trim()) return;
+    if (!isReady || isSaving || isLookingUp || activeLookup.current === lookupRequest.current || matchedRegion || regionCandidates.length || !prefecture.trim() || !municipality.trim()) return;
     const request = ++lookupRequest.current;
+    activeLookup.current = request;
     setIsLookingUp(true);
     setMatchedRegion(null);
     setLookupError(null);
@@ -131,7 +134,10 @@ export function RegionSettingsScreen() {
     } catch (cause) {
       if (request === lookupRequest.current) setLookupError(cause instanceof RegionSettingsError ? cause.message : '市区町村を確認できませんでした。');
     } finally {
-      if (request === lookupRequest.current) setIsLookingUp(false);
+      if (request === lookupRequest.current) {
+        activeLookup.current = null;
+        setIsLookingUp(false);
+      }
     }
   }
 
@@ -145,6 +151,7 @@ export function RegionSettingsScreen() {
       setSavedRegion(matchedRegion);
       setLoadError(null);
       setSaveMessage('地域設定を保存しました。');
+      if (initialSetup) await completeInitialSetup();
     } catch (cause) {
       if (generation === sessionGeneration.current) {
         setSaveMessage(cause instanceof RegionSettingsError ? cause.message : '地域設定を保存できませんでした。');
@@ -152,8 +159,30 @@ export function RegionSettingsScreen() {
     } finally { isSavingRef.current = false; setIsSaving(false); }
   }
 
-  return <ScreenLayout title="地域設定">
-    <Text className="text-center text-base text-text-primary">都道府県と市区町村を入力して、屋外の気象情報を確認できます。</Text>
+  async function completeInitialSetup() {
+    try {
+      if (!supabase) throw new Error('Supabase is unavailable');
+      const { error } = await supabase.auth.updateUser({ data: { onboarding_region_pending: false } });
+      if (error) throw error;
+    } catch {
+      setSaveMessage('地域は保存済みです。接続を確認して、もう一度ガイドへ進んでください。');
+    }
+  }
+
+  async function handleContinue() {
+    if (!savedRegion || isSavingRef.current) return;
+    isSavingRef.current = true;
+    setIsSaving(true);
+    try {
+      await completeInitialSetup();
+    } finally {
+      isSavingRef.current = false;
+      setIsSaving(false);
+    }
+  }
+
+  return <ScreenLayout title={initialSetup ? 'はじめに地域を設定しましょう' : '地域設定'}>
+    <Text className="text-center text-base text-text-primary">{initialSetup ? 'お住まいの地域を設定して、屋外の気温・湿度を確認できるようにしましょう。' : '都道府県と市区町村を入力して、屋外の気象情報を確認できます。'}</Text>
     {isAuthLoading || (session && !isReady) ? <LoadingSpinner label="保存済みの地域を読み込んでいます" /> : null}
     {!isAuthLoading && !session ? <Text accessibilityRole="alert" className="text-base text-text-primary">地域設定にはログインが必要です。</Text> : null}
     {isReady && loadError ? <Text accessibilityRole="alert" className="rounded-xl bg-danger-light p-3 text-base text-text-primary">{loadError}</Text> : null}
@@ -161,7 +190,7 @@ export function RegionSettingsScreen() {
       <Text className="text-base font-medium text-text-primary">都道府県</Text>
       <TextInput accessibilityLabel="都道府県" value={prefecture} onChangeText={changePrefecture} onBlur={handleLookup} placeholder="例：北海道" placeholderTextColor={placeholderColor} autoComplete="off" autoCorrect={false} editable={!isSaving} maxLength={30} className="min-h-14 rounded-xl border border-border bg-surface px-4 text-base text-text-primary" />
       <Text className="text-base font-medium text-text-primary">市区町村</Text>
-      <TextInput accessibilityLabel="市区町村" value={municipality} onChangeText={changeMunicipality} onBlur={handleLookup} placeholder="例：札幌市中央区" placeholderTextColor={placeholderColor} autoComplete="off" autoCorrect={false} editable={!isSaving} maxLength={60} returnKeyType="done" className="min-h-14 rounded-xl border border-border bg-surface px-4 text-base text-text-primary" />
+      <TextInput accessibilityLabel="市区町村" value={municipality} onChangeText={changeMunicipality} onBlur={handleLookup} onSubmitEditing={handleLookup} placeholder="例：札幌市中央区" placeholderTextColor={placeholderColor} autoComplete="off" autoCorrect={false} editable={!isSaving} maxLength={60} returnKeyType="done" className="min-h-14 rounded-xl border border-border bg-surface px-4 text-base text-text-primary" />
       {isLookingUp ? <LoadingSpinner label="入力した地域を確認しています" /> : null}
       {lookupError ? <Text accessibilityRole="alert" className="rounded-xl bg-danger-light p-3 text-base text-text-primary">{lookupError}</Text> : null}
       {regionCandidates.length > 0 ? <View accessibilityRole="radiogroup" className="gap-2">
@@ -185,10 +214,16 @@ export function RegionSettingsScreen() {
         ))}
       </View> : null}
       {matchedRegion && matchedRegion.id === savedRegionId && !saveMessage ? <Text className="text-sm text-text-secondary">この地域は設定済みです。</Text> : null}
-      <PrimaryButton label="天気の取得先に設定する" disabled={!canSave} busy={isSaving} onPress={handleSave} />
+      <PrimaryButton label={initialSetup ? '地域を設定してはじめる' : '天気の取得先に設定する'} disabled={!canSave} busy={isSaving} onPress={handleSave} />
       {saveMessage ? <Text accessibilityRole="alert" className="text-base text-text-primary">{saveMessage}</Text> : null}
     </> : null}
-    {isReady ? <View className="gap-3 rounded-xl border border-border bg-surface p-4">
+    {initialSetup && isReady && savedRegion && (
+      <View className="gap-3 rounded-xl border border-border bg-surface p-4">
+        <Text className="text-base text-text-primary">設定済みの地域：{savedRegion.prefecture}{regionDisplayName(savedRegion)}</Text>
+        <PrimaryButton label="使い方ガイドへ進む" disabled={isSaving} onPress={() => void handleContinue()} />
+      </View>
+    )}
+    {!initialSetup && isReady ? <View className="gap-3 rounded-xl border border-border bg-surface p-4">
       <Text className="text-lg font-semibold text-text-primary">設定済み地域と屋外の気象情報</Text>
       <Text className="text-base text-text-primary">地域：{savedRegion ? `${savedRegion.prefecture}${regionDisplayName(savedRegion)}` : '未設定'}</Text>
       {isWeatherLoading ? <LoadingSpinner label="気象情報を取得しています" /> : null}
@@ -209,6 +244,6 @@ export function RegionSettingsScreen() {
       <Text className="text-base text-text-primary">屋外の気温：{weather ? `${weather.temperatureCelsius} ℃` : '未取得'}</Text>
       <Text className="text-base text-text-primary">屋外の湿度：{weather ? `${weather.humidityPercent} %` : '未取得'}</Text>
     </View> : null}
-    <ScreenLink href="/settings" label="設定へ戻る" dismissTo />
+    <ScreenLink href={initialSetup ? '/settings/signout' : '/settings'} label={initialSetup ? 'ログアウト' : '設定へ戻る'} disabled={isSaving} dismissTo={!initialSetup} />
   </ScreenLayout>;
 }

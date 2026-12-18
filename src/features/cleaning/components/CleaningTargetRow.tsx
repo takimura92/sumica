@@ -5,6 +5,7 @@ import { Pressable, Text, View } from 'react-native';
 import { LoadingSpinner } from '../../../components/LoadingSpinner';
 import type { CleaningTarget } from '../cleaning-targets';
 import { ACTIVITY_LABELS, recordMaintenance, removeMaintenance } from '../maintenance-logs';
+import { useTutorialAnchor, useTutorialLayoutChange } from '../../onboarding/tutorial-targets';
 
 const MILLISECONDS_PER_DAY = 24 * 60 * 60 * 1000;
 
@@ -22,9 +23,12 @@ type Props = {
   priority?: { rank: number; level: string | null };
   previous?: string;
   onRecorded?: () => void;
+  tutorialTarget?: boolean;
 };
 
-export function CleaningTargetRow({ target, previous, priority, onRecorded }: Props) {
+export function CleaningTargetRow({ target, previous, priority, onRecorded, tutorialTarget }: Props) {
+  const recordAnchor = useTutorialAnchor(tutorialTarget ? 'cleaning-record' : undefined);
+  const notifyLayout = useTutorialLayoutChange('cleaning-record');
   const [entries, setEntries] = useState(target.today_logs ?? []);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState('');
@@ -98,6 +102,8 @@ export function CleaningTargetRow({ target, previous, priority, onRecorded }: Pr
           </Pressable>
         </Link>
         <Pressable
+          ref={recordAnchor}
+          onLayout={tutorialTarget ? notifyLayout : undefined}
           accessibilityRole="button"
           accessibilityLabel={`${target.name}の${ACTIVITY_LABELS[activity]}を${completed ? '取り消す' : '記録'}`}
           accessibilityState={{ disabled: isSaving || isConfirming, busy: isSaving }}

@@ -1,5 +1,6 @@
 import { Link, type Href } from 'expo-router';
 import Bell from 'lucide-react-native/icons/bell';
+import BookOpen from 'lucide-react-native/icons/book-open';
 import ChevronRight from 'lucide-react-native/icons/chevron-right';
 import House from 'lucide-react-native/icons/house';
 import LayoutGrid from 'lucide-react-native/icons/layout-grid';
@@ -9,6 +10,8 @@ import UserRound from 'lucide-react-native/icons/user-round';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCSSVariable } from 'uniwind';
+
+import { useTutorial } from '../../onboarding/TutorialProvider';
 
 const sections = [
   {
@@ -35,6 +38,7 @@ const sections = [
 ] satisfies { title: string; items: { label: string; href: Href; icon: typeof House }[] }[];
 
 export function SettingsScreen() {
+  const { startTutorial } = useTutorial();
   const insets = useSafeAreaInsets();
   const danger = useCSSVariable('--color-danger-dark');
   const iconColor = useCSSVariable('--color-text-secondary');
@@ -80,6 +84,14 @@ export function SettingsScreen() {
               </View>
             </View>
           ))}
+          <View className="gap-1.5">
+            <Text accessibilityRole="header" className="px-3 text-sm font-medium text-primary-dark">ヘルプ</Text>
+            <Pressable accessibilityRole="button" onPress={startTutorial} className="min-h-14 flex-row items-center gap-3 rounded-xl bg-surface px-4 py-2 active:bg-primary-light">
+              <BookOpen color={iconColor} size={20} />
+              <Text className="flex-1 text-sm text-text-primary">使い方ガイドをもう一度見る</Text>
+              <ChevronRight color={iconColor} size={15} />
+            </Pressable>
+          </View>
         </View>
       </ScrollView>
     </View>
