@@ -36,6 +36,7 @@ export function SignOutScreen() {
       )}
       <PrimaryButton
         label="ログアウトする"
+        destructive
         disabled={!session || isSubmitting}
         busy={isSubmitting}
         onPress={signOut}

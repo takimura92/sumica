@@ -1,7 +1,8 @@
-import { useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useRef, useState } from 'react';
 import { Pressable, Text } from 'react-native';
 
+import { LoadingSpinner } from '../../components/LoadingSpinner';
 import { RoomSelector } from '../../components/RoomSelector';
 import { ScreenLayout } from '../../components/ScreenLayout';
 import { ScreenLink } from '../../components/ScreenLink';
@@ -14,19 +15,21 @@ const titles = { analytics: '分析', priorities: '掃除の優先順位' };
 
 export function AssessmentView({ mode }: { mode: keyof typeof titles }) {
   const { roomId } = useLocalSearchParams<{ roomId?: string }>();
-  const [selection, select] = useState<{ id?: string }>({});
+  const request = useRef<AbortController | null>(null);
   const [rooms, setRooms] = useState<RoomSummary[]>([]);
   const [result, setResult] = useState<Assessment | 'failed' | 'empty'>();
 
-  useFocusEffect(useCallback(() => {
-    const selectedId = mode === 'priorities' ? roomId : selection.id;
+  const reload = useCallback(() => {
+    request.current?.abort();
     const controller = new AbortController();
+    request.current = controller;
     const { signal } = controller;
     async function update() {
       const options = await listRooms(signal);
       if (signal.aborted) return;
       setRooms(options);
-      const selected = selectedId ? options.find(room => room.id === selectedId) : options[0];
+      const selected = options.find(room => room.id === roomId)
+        ?? (mode === 'analytics' || !roomId ? options[0] : undefined);
       if (!selected) return setResult('empty');
       const layout = await loadRoom(selected.id);
       if (signal.aborted) return;
@@ -35,16 +38,23 @@ export function AssessmentView({ mode }: { mode: keyof typeof titles }) {
     }
     setResult(undefined);
     void update().catch(() => { if (!signal.aborted) setResult('failed'); });
-    return () => controller.abort();
-  }, [mode, roomId, selection]));
+  }, [mode, roomId]);
 
-  const reload = () => select(current => ({ ...current }));
+  useFocusEffect(useCallback(() => {
+    reload();
+    return () => request.current?.abort();
+  }, [reload]));
+
   return (
     <ScreenLayout title={titles[mode]} align="top" compact>
       {mode !== 'priorities' && rooms.length > 1 && (
-        <RoomSelector rooms={rooms} selectedRoomId={selection.id ?? rooms[0].id} onSelect={id => select({ id })} />
+        <RoomSelector
+          rooms={rooms}
+          selectedRoomId={rooms.find(room => room.id === roomId)?.id ?? rooms[0].id}
+          onSelect={id => router.setParams({ roomId: id })}
+        />
       )}
-      {!result ? <Text className="text-text-secondary">記録を確認しています…</Text>
+      {!result ? <LoadingSpinner label="分析を読み込んでいます" />
         : result === 'empty' ? <ScreenLink href="/rooms/new" label="部屋を登録する" />
         : result === 'failed' ? (
           <Pressable accessibilityRole="button" className="min-h-12 justify-center" onPress={reload}>
