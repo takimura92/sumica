@@ -1,3 +1,4 @@
+import ChevronDown from 'lucide-react-native/icons/chevron-down';
 import { useState } from 'react';
 import { Image, Platform, Pressable, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
@@ -40,14 +41,28 @@ function Swatch({ color }: { color: FurnitureColor }) {
   );
 }
 
-export function FurnitureColorPicker({ value, onChange }: {
+export function FurnitureColorPicker({ value, expanded, onToggle, onChange }: {
   value: FurnitureColor;
+  expanded: boolean;
+  onToggle: () => void;
   onChange: (color: FurnitureColor) => void;
 }) {
+  const iconColor = String(useCSSVariable('--color-text-secondary'));
   return (
-    <View className="gap-2 border-t border-border pt-3">
-      <Text className="font-semibold text-text-primary">{furnitureColors[value]}</Text>
-      <View className="flex-row flex-wrap gap-1">
+    <View className="gap-2" onPointerUp={event => event.stopPropagation()}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`色を変更する、現在の色は${furnitureColors[value]}`}
+        accessibilityState={{ expanded }}
+        onPress={onToggle}
+        className="min-h-12 flex-row items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2 active:bg-primary-light"
+      >
+        <Swatch color={value} />
+        <Text className="flex-1 font-semibold text-primary-dark">色を変更する</Text>
+        <Text className="shrink text-sm text-text-secondary">{furnitureColors[value]}</Text>
+        <ChevronDown color={iconColor} size={20} style={{ transform: [{ rotate: expanded ? '180deg' : '0deg' }] }} />
+      </Pressable>
+      {expanded && <View className="flex-row flex-wrap gap-1">
         {colors.map(color => (
           <Pressable
             key={color}
@@ -67,7 +82,7 @@ export function FurnitureColorPicker({ value, onChange }: {
             <Swatch color={color} />
           </Pressable>
         ))}
-      </View>
+      </View>}
     </View>
   );
 }

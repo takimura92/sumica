@@ -93,6 +93,7 @@ function FurnitureLayoutEditor({ roomId, vertices, openings, room }: {
   const nativeScrollGesture = useNativeGesture({});
   const scrollGesture = Platform.OS === 'web' ? undefined : nativeScrollGesture;
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [showColors, setShowColors] = useState(false);
   const [showFurniturePicker, setShowFurniturePicker] = useState(false);
   const loadingCatalog = useRef(false);
   const [isCatalogLoading, setIsCatalogLoading] = useState(false);
@@ -240,7 +241,7 @@ function FurnitureLayoutEditor({ roomId, vertices, openings, room }: {
     });
   }
 
-  return (
+  const editor = (
     <ScreenLayout title="家具配置・編集" align="top" scrollGesture={scrollGesture}>
       <View ref={roomView} collapsable={false} className="aspect-square w-full" pointerEvents={isSaving ? 'none' : 'auto'}>
         <LayoutPreview
@@ -303,6 +304,8 @@ function FurnitureLayoutEditor({ roomId, vertices, openings, room }: {
         {selected && (
           <FurnitureColorPicker
             value={selected.color}
+            expanded={showColors}
+            onToggle={() => setShowColors(open => !open)}
             onChange={color => changeSelected(item => ({ ...item, color }))}
           />
         )}
@@ -344,6 +347,12 @@ function FurnitureLayoutEditor({ roomId, vertices, openings, room }: {
         disabled={isSaving}
       />
     </ScreenLayout>
+  );
+
+  return (
+    <View className="flex-1" onPointerUp={showColors ? () => setShowColors(false) : undefined}>
+      {editor}
+    </View>
   );
 }
 
