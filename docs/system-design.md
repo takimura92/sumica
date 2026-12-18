@@ -153,4 +153,10 @@ flowchart TD
 
 - ホームと形状編集ではSVGのPatternをuserSpaceOnUseで配置し、家具配置ではSkiaのImageShaderを縦横ともrepeatにする。どちらも間取りの原点を基準とし、shape_verticesを閉じたPathの内側だけを塗る。壁の移動時は外周を更新し、表示位置と倍率は他の要素と共有する。画像がない間はsurface色の床を表示する。
 - [生成スクリプト](../scripts/generate-flooring.mjs)をリポジトリ直下から `node scripts/generate-flooring.mjs` で実行すると、assets/flooring/ に512×512のインデックスカラーPNGを再生成する。周期的なノイズと固定の模様を使い、外部素材は不要。
-- 将来のThree.js表示では同じPNGを床面に貼り、床面の仮想座標をrepeatで割ってUVを求める。画像の上下方向を合わせ、両軸にRepeatWrappingを指定する。部屋の外接矩形に合わせてUVを正規化すると模様の寸法が変わるため避ける。
+- Three.js表示でも同じPNGを床面に貼り、床面の仮想座標をrepeatで割ってUVを求める。画像の上下方向を合わせ、両軸にRepeatWrappingを指定する。部屋の外接矩形に合わせてUVを正規化すると模様の寸法が変わるため避ける。
+
+## 3D間取りの表示
+
+ホームの間取りは3Dを初期表示とし、2D・3Dを切り替えられる。3D表示は [three-dimensional](../src/features/rooms/layout/three-dimensional/) に配置し、WebはReact Three Fiber、ネイティブはExpo GLを利用する。2D編集と共通の部屋データを読み取り、仮想座標100単位を3Dの1単位、2DのYを3DのZ、時計回りの角度をY軸の負の角度へ変換する。家具は対応するGLBの外接寸法に基づき幅・奥行きに合わせる。
+
+壁は視点手前を低くして家具を見せ、窓・ドアの位置と床材を保存済みの間取りに合わせる。警告のある家具だけを赤く表示し、通常の家具は元の材質と選択色を利用する。カメラは回転と拡大縮小ができる。3Dモジュールは選択時に読み込み、描画は必要なときに行う。ロード中は既存GLBを描画して作成した3D画像を表示し、表示エラー時は2Dに戻れる。既存のDB配置と編集画面を共用する。

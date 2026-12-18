@@ -16,8 +16,11 @@ import { CleaningTargetRow } from '../../cleaning/components/CleaningTargetRow';
 import { getLocalDayBounds } from '../../cleaning/maintenance-logs';
 import { priorityLevel, todayPriorities } from '../../risk-assessment/maintenance';
 import { RoomLoading2D } from '../../rooms/components/RoomLoading2D';
+import { RoomLoading3D } from '../../rooms/components/RoomLoading3D';
+import { RoomViewModeSwitch, type RoomViewMode } from '../../rooms/components/RoomViewModeSwitch';
 import { hitFurniture } from '../../rooms/layout/layout-geometry';
 import { RoomOutlinePreview } from '../../rooms/layout/RoomOutlinePreview';
+import { Room3DPreview } from '../../rooms/layout/three-dimensional/Room3DPreview';
 import { listRooms, loadRoom, type RoomLayout } from '../../rooms/room-data';
 
 const REGISTRATION_PREVIEW = require('../../../../assets/room-registration-preview.png');
@@ -60,6 +63,7 @@ export function HomeScreen() {
   const insets = useSafeAreaInsets();
   const buttonTextColor = useCSSVariable('--color-text-on-primary');
   const [room, setRoom] = useState<RoomLayout | 'failed' | null>();
+  const [viewMode, setViewMode] = useState<RoomViewMode>('3d');
   const [assessment, setAssessment] = useState<Assessment | 'loading' | 'failed' | null>('loading');
   const [targetIds, setTargetIds] = useState<Map<string, string>>();
   const request = useRef<AbortController | null>(null);
@@ -125,6 +129,7 @@ export function HomeScreen() {
   const coveredWarnings = placements.filter(item =>
     visibleWarnings.has(item.id) && hitFurniture(placements, item)?.id !== item.id);
   for (const item of coveredWarnings) visibleWarnings.delete(item.id);
+  const warningLinks = viewMode === '3d' ? placements.filter(item => latest?.warningIds.has(item.id)) : coveredWarnings;
   const openFurniture = targetIds && ((furnitureId: string) => {
     const targetId = targetIds.get(furnitureId);
     router.navigate(targetId
@@ -197,19 +202,32 @@ export function HomeScreen() {
                 <HomeLink href={{ pathname: '/cleaning', params: { roomId: savedRoom.id, furnitureId: '' } }} label="この部屋の掃除一覧" />
               </View>
             ) : (
-              <View className="min-h-56 justify-center overflow-hidden rounded-2xl border border-border bg-surface py-2">
+              <View className="min-h-56 gap-1 justify-center overflow-hidden rounded-2xl border border-border bg-surface p-2">
+                <RoomViewModeSwitch value={viewMode} onChange={setViewMode} />
                 {savedRoom?.shape_vertices ? (
-                  <View className="mx-auto w-full max-w-[15rem]">
-                    <RoomOutlinePreview
-                      frameless
-                      floorMaterial={savedRoom.floor_material}
-                      vertices={savedRoom.shape_vertices}
-                      openings={savedRoom.room_structures}
-                      furniture={savedRoom.furniturePlacements}
-                      warningIds={visibleWarnings}
-                      onFurniturePress={openFurniture}
-                    />
-                    {coveredWarnings.map(item => (
+                  <View className={viewMode === '3d' ? 'mx-auto w-full max-w-[24rem]' : 'mx-auto w-full max-w-[15rem]'}>
+                    {viewMode === '3d' ? (
+                      <Room3DPreview key={savedRoom.id + savedRoom.updated_at}
+                        floorMaterial={savedRoom.floor_material}
+                        vertices={savedRoom.shape_vertices}
+                        openings={savedRoom.room_structures}
+                        furniture={savedRoom.furniturePlacements}
+                        warningIds={latest?.warningIds}
+                        onFurniturePress={openFurniture}
+                        onReturnTo2D={() => setViewMode('2d')}
+                      />
+                    ) : (
+                      <RoomOutlinePreview
+                        frameless
+                        floorMaterial={savedRoom.floor_material}
+                        vertices={savedRoom.shape_vertices}
+                        openings={savedRoom.room_structures}
+                        furniture={savedRoom.furniturePlacements}
+                        warningIds={visibleWarnings}
+                        onFurniturePress={openFurniture}
+                      />
+                    )}
+                    {warningLinks.map(item => (
                       <Pressable key={item.id} accessibilityRole="button" disabled={!openFurniture}
                         accessibilityLabel={item.name + 'を優先して掃除、記録を開く'}
                         className="min-h-11 flex-row items-center gap-2 px-2"
@@ -220,7 +238,7 @@ export function HomeScreen() {
                       </Pressable>
                     ))}
                   </View>
-                ) : room === undefined ? <RoomLoading2D /> : (
+                ) : room === undefined ? (viewMode === '3d' ? <RoomLoading3D /> : <RoomLoading2D />) : (
                   <Text className="px-4 py-3 text-center text-sm text-text-primary">
                     間取りを読み込めませんでした。
                   </Text>
