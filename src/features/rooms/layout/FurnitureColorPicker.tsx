@@ -49,7 +49,11 @@ export function FurnitureColorPicker({ value, expanded, onToggle, onChange }: {
 }) {
   const iconColor = String(useCSSVariable('--color-text-secondary'));
   return (
-    <View className="gap-2" onPointerUp={event => event.stopPropagation()}>
+    <View
+      className="gap-2"
+      onTouchEnd={Platform.OS !== 'web' ? event => event.stopPropagation() : undefined}
+      onPointerUp={Platform.OS === 'web' ? event => event.stopPropagation() : undefined}
+    >
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`色を変更する、現在の色は${furnitureColors[value]}`}

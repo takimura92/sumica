@@ -349,8 +349,13 @@ function FurnitureLayoutEditor({ roomId, vertices, openings, room }: {
     </ScreenLayout>
   );
 
+  const dismissColors = showColors ? () => setShowColors(false) : undefined;
   return (
-    <View className="flex-1" onPointerUp={showColors ? () => setShowColors(false) : undefined}>
+    <View
+      className="flex-1"
+      onTouchEnd={Platform.OS !== 'web' ? dismissColors : undefined}
+      onPointerUp={Platform.OS === 'web' ? dismissColors : undefined}
+    >
       {editor}
     </View>
   );
