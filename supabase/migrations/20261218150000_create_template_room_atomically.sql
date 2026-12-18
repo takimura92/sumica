@@ -1,9 +1,12 @@
--- A request ID makes retries safe even when the first response is lost.
-alter table public.rooms add column creation_request_id uuid;
-
-create unique index rooms_profile_creation_request_unique
-  on public.rooms (profile_id, creation_request_id)
-  where creation_request_id is not null;
+-- Keep request mappings private from the first registration transaction.
+create table sumica_private.template_room_requests (
+  profile_id uuid not null,
+  request_id uuid not null,
+  room_id uuid not null unique references public.rooms(id) on delete cascade,
+  primary key (profile_id, request_id)
+);
+alter table sumica_private.template_room_requests enable row level security;
+revoke all on sumica_private.template_room_requests from public, anon, authenticated;
 
 create function public.create_template_room(
   p_request_id uuid,
@@ -16,7 +19,7 @@ create function public.create_template_room(
 )
 returns uuid
 language plpgsql
-security invoker
+security definer
 set search_path = ''
 as $$
 declare
@@ -36,9 +39,10 @@ begin
     pg_catalog.hashtextextended(owner_id::text || ':' || p_request_id::text, 0)
   );
 
-  select id, deleted_at is not null into saved_id, was_deleted
-  from public.rooms
-  where profile_id = owner_id and creation_request_id = p_request_id;
+  select room.id, room.deleted_at is not null into saved_id, was_deleted
+  from sumica_private.template_room_requests request
+  join public.rooms room on room.id = request.room_id and room.profile_id = request.profile_id
+  where request.profile_id = owner_id and request.request_id = p_request_id;
   if saved_id is not null then
     if was_deleted then
       raise exception 'Room is unavailable' using errcode = '40001';
@@ -49,21 +53,22 @@ begin
   saved_id := public.save_room_layout(
     null, p_name, p_room_type, p_vertices, p_openings, null, p_floor_material
   );
-  update public.rooms
-  set creation_request_id = p_request_id
-  where id = saved_id and profile_id = owner_id
-  returning updated_at into saved_updated_at;
+  select updated_at into saved_updated_at from public.rooms
+  where id = saved_id and profile_id = owner_id and deleted_at is null;
   if saved_updated_at is null then
     raise exception 'Room is unavailable' using errcode = '40001';
   end if;
 
-  -- Furniture can only be saved for rooms with a 2D layout. Both RPCs run
-  -- inside this function's transaction, so failure rolls the room back too.
-  if p_vertices is not null then
+  -- The room RPC may omit geometry for wet rooms. Do not save furniture without a layout.
+  if (select layout_enabled from public.rooms where id = saved_id) then
     perform public.save_furniture_layout(
       saved_id, saved_updated_at, p_items, array[]::uuid[]
     );
+  elsif jsonb_array_length(p_items) <> 0 then
+    raise exception 'Room has no layout' using errcode = '22023';
   end if;
+  insert into sumica_private.template_room_requests(profile_id, request_id, room_id)
+    values (owner_id, p_request_id, saved_id);
   return saved_id;
 end;
 $$;

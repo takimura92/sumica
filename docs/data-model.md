@@ -322,7 +322,7 @@ erDiagram
 | `updated_at` | `timestamptz` | DEFAULT `now()` | 不可 | 最終更新日時。更新トリガーで設定 |
 | `deleted_at` | `timestamptz` | ― | 可 | 論理削除日時。未削除時はNULL |
 
-テンプレートからの新規登録は `create_template_room_for_owner` から `create_template_room` を呼び出し、部屋・家具・基本清掃対象・要求IDの対応を1トランザクションで保存する。要求IDと部屋の対応はアプリクライアントから書き換えできない `sumica_private.template_room_requests` に保存する。同じ所有者と要求IDで再試行した場合は既存の部屋IDを返し、家具・清掃対象を追加し直さない。間取りなしの場合は家具保存を実行しない。アプリは送信前に所有者別の要求内容とIDを端末に保存し、結果未確認の登録を再開する。
+テンプレートからの新規登録は `create_template_room_for_owner` から `create_template_room` を呼び出し、部屋・家具・基本清掃対象・要求IDの対応を1トランザクションで保存する。要求IDと部屋の対応はアプリクライアントから書き換えできない `sumica_private.template_room_requests` に保存する。同じ所有者と要求IDで再試行した場合は既存の部屋IDを返し、家具・清掃対象を追加し直さない。間取りなしの場合は家具保存を実行しない。アプリは送信前に所有者別の要求内容とIDを端末に保存し、結果未確認の登録を再開する。Webでは要求IDごとに保存し、別のタブの要求を上書き・削除しない。ネイティブでは所有者ごとの保留データの読み書きを直列化する。保留データを確認できない場合も、そのデータを保持したまま通常の部屋登録を選択できる。
 
 ### `furniture_catalog`
 

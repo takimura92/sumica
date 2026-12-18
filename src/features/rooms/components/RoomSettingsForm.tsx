@@ -36,12 +36,14 @@ function Choice({ label, selected = false, danger = false, onPress }: { label: s
   );
 }
 
-export function RoomSettingsForm({ room, template, ownerId, initialPending, onPendingChange, onSaved, onSavingChange, scrollGesture }: {
+export function RoomSettingsForm({ room, template, ownerId, initialPending, checkingPending = false, onPendingChange, onCreated, onSaved, onSavingChange, scrollGesture }: {
   room?: RoomLayout;
   template?: RoomTemplate;
   ownerId?: string;
   initialPending?: TemplateRoomRequest;
+  checkingPending?: boolean;
   onPendingChange?: (pending: boolean) => void;
+  onCreated?: () => void;
   onSaved?: () => void;
   onSavingChange?: (saving: boolean) => void;
   scrollGesture?: NativeGesture;
@@ -78,7 +80,7 @@ export function RoomSettingsForm({ room, template, ownerId, initialPending, onPe
   const cannotSave = saving || editingOutline || editingTemplateFurniture || !!placement || openingIndex !== null || !roomType.trim();
   const editingOpening = openingIndex === null ? undefined : openings[openingIndex];
 
-  function editsLocked() { return busy.current || !!pendingRequest.current || completed.current; }
+  function editsLocked() { return checkingPending || busy.current || !!pendingRequest.current || completed.current; }
 
   function toggleDropdown(dropdown: 'type' | 'floor') {
     if (editsLocked()) return;
@@ -194,7 +196,8 @@ export function RoomSettingsForm({ room, template, ownerId, initialPending, onPe
   }
 
   async function save() {
-    if ((!pendingRequest.current && cannotSave) || busy.current || completed.current) return;
+    if (checkingPending || (!pendingRequest.current && cannotSave) || busy.current || completed.current) return;
+    const retrying = !!pendingRequest.current;
     const savedVertices = withoutLayout ? null : vertices;
     const savedOpenings = withoutLayout ? [] : openings;
     if (savedOpenings.some(opening => locateOpening(walls, opening) < 0)) {
@@ -247,19 +250,23 @@ export function RoomSettingsForm({ room, template, ownerId, initialPending, onPe
         setRetryPending(false);
         completed.current = true;
         setIsCompleted(true);
+        onCreated?.();
         if (focused.current) router.dismissTo('/');
         return;
       }
       const id = await saveRoom(room, roomType, savedVertices, savedOpenings, floorMaterial || null);
+      // Refresh the caller even if it is covered by another screen.
+      if (onSaved) onSaved();
+      else {
+        completed.current = true;
+        setIsCompleted(true);
+        onCreated?.();
+      }
       if (!focused.current) return;
       const furnitureRoute = { pathname: '/rooms/[roomId]/furniture' as const, params: { roomId: id } };
       if (savedVertices && !room?.isFurnitureConfigured) {
-        if (onSaved) {
-          onSaved();
-          router.push(furnitureRoute);
-        } else {
-          router.replace(furnitureRoute);
-        }
+        if (onSaved) router.push(furnitureRoute);
+        else router.replace(furnitureRoute);
       } else {
         router.dismissTo('/');
       }
@@ -267,7 +274,7 @@ export function RoomSettingsForm({ room, template, ownerId, initialPending, onPe
       const code = typeof error === 'object' && error && 'code' in error && typeof error.code === 'string' ? error.code : '';
       const pending = pendingRequest.current;
       if (pending) {
-        if (!commitConfirmed && !isUncertainRoomSaveError(error)) {
+        if (!commitConfirmed && !isUncertainRoomSaveError(error) && !(retrying && code === '42501')) {
           try {
             await clearPendingTemplateRoom(pending.ownerId, pending.requestId);
             pendingRequest.current = null;
@@ -279,10 +286,10 @@ export function RoomSettingsForm({ room, template, ownerId, initialPending, onPe
         }
         if (pendingRequest.current) {
           setRetryPending(true);
-          setFeedback(commitConfirmed ? '部屋は保存されました。端末の確認情報を解除するため、もう一度「部屋を保存」を押してください。' : '保存結果を確認できませんでした。内容を変更せず、もう一度「部屋を保存」を押してください。');
+          setFeedback(code === '42501' ? '前回の保存結果を確認するには、登録を始めたアカウントでログインし直してください。' : commitConfirmed ? '部屋は保存されました。端末の確認情報を解除するため、もう一度「部屋を保存」を押してください。' : '保存結果を確認できませんでした。内容を変更せず、もう一度「部屋を保存」を押してください。');
         } else {
           setRetryPending(false);
-          setFeedback('部屋を保存できませんでした。内容を確認して、もう一度お試しください。');
+          setFeedback(code === '42501' ? '登録を始めたアカウントでログインし直してください。' : '部屋を保存できませんでした。内容を確認して、もう一度お試しください。');
         }
       } else {
         setFeedback(code === '40001'
@@ -303,8 +310,9 @@ export function RoomSettingsForm({ room, template, ownerId, initialPending, onPe
         <Text className="text-base font-semibold text-text-primary">{request?.name ?? roomType}</Text>
         {request?.vertices && <RoomOutlinePreview vertices={request.vertices} openings={request.openings}
           furniture={request.furniture} floorMaterial={request.floorMaterial} />}
-        {!!feedback && <Text accessibilityRole="alert" className="rounded-xl bg-danger-light p-3 text-text-primary">{feedback}</Text>}
-        <PrimaryButton label="部屋を保存" busy={saving} disabled={isCompleted} onPress={() => void save()} />
+        {isCompleted && <Text className="rounded-xl bg-primary-light p-3 text-primary-dark">部屋を保存しました。</Text>}
+        {!isCompleted && !!feedback && <Text accessibilityRole="alert" className="rounded-xl bg-danger-light p-3 text-text-primary">{feedback}</Text>}
+        {!isCompleted && <PrimaryButton label="部屋を保存" busy={saving} onPress={() => void save()} />}
       </View>
     );
   }

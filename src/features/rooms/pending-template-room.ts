@@ -3,8 +3,17 @@ import { Platform } from 'react-native';
 
 import { parseTemplateRoomRequest, type TemplateRoomRequest } from './template-room-request';
 
-function ownerKey(ownerId: string) {
-  return 'sumica.pending-template-room.' + ownerId;
+import { clearWebPendingTemplateRoom, readWebPendingTemplateRoom, templateRoomOwnerKey as ownerKey, writeWebPendingTemplateRoom } from './web-template-room-journal';
+
+const ownerLocks = new Map<string, Promise<void>>();
+
+function withOwnerLock<T>(ownerId: string, action: () => Promise<T>): Promise<T> {
+  const next = (ownerLocks.get(ownerId) ?? Promise.resolve()).then(action);
+  const tail = next.then(() => undefined, () => undefined);
+  ownerLocks.set(ownerId, tail);
+  return next.finally(() => {
+    if (ownerLocks.get(ownerId) === tail) ownerLocks.delete(ownerId);
+  });
 }
 
 type Manifest = { requestId: string; count: number };
@@ -23,53 +32,55 @@ function partKey(key: string, requestId: string, index: number) {
 }
 
 export async function loadPendingTemplateRoom(ownerId: string): Promise<TemplateRoomRequest | null> {
-  const key = ownerKey(ownerId);
-  if (Platform.OS === 'web') {
-    const value = window.localStorage.getItem(key);
-    return value ? parseTemplateRoomRequest(value, ownerId) : null;
-  }
-  const manifest = await readManifest(key);
-  if (!manifest) return null;
-  const parts = await Promise.all(Array.from({ length: manifest.count }, (_, index) =>
-    SecureStore.getItemAsync(partKey(key, manifest.requestId, index))));
-  if (parts.some(part => part === null)) throw new Error('Pending room data missing');
-  return parseTemplateRoomRequest(parts.join(''), ownerId);
+  if (Platform.OS === 'web') return readWebPendingTemplateRoom(window.localStorage, ownerId);
+  return withOwnerLock(ownerId, async () => {
+    const key = ownerKey(ownerId);
+    const manifest = await readManifest(key);
+    if (!manifest) return null;
+    const parts = await Promise.all(Array.from({ length: manifest.count }, (_, index) =>
+      SecureStore.getItemAsync(partKey(key, manifest.requestId, index))));
+    if (parts.some(part => part === null)) throw new Error('Pending room data missing');
+    const request = parseTemplateRoomRequest(parts.join(''), ownerId);
+    if (request.requestId !== manifest.requestId) throw new Error('Pending room key mismatch');
+    return request;
+  });
 }
 
 export async function storePendingTemplateRoom(request: TemplateRoomRequest) {
-  const key = ownerKey(request.ownerId);
-  const value = JSON.stringify(request);
   if (Platform.OS === 'web') {
-    const existing = window.localStorage.getItem(key);
-    if (existing && parseTemplateRoomRequest(existing, request.ownerId).requestId !== request.requestId) throw new Error('Pending room already exists');
-    window.localStorage.setItem(key, value);
+    writeWebPendingTemplateRoom(window.localStorage, request);
     return;
   }
-  const existing = await readManifest(key);
-  if (existing) {
-    if (existing.requestId === request.requestId) return;
-    throw new Error('Pending room already exists');
-  }
-  // Keep each value well below historical SecureStore size limits, including multibyte text.
-  const parts = value.match(/[\s\S]{1,400}/gu) ?? [];
-  if (!parts.length || parts.length > 4096) throw new Error('Pending room too large');
-  for (let index = 0; index < parts.length; index++) {
-    await SecureStore.setItemAsync(partKey(key, request.requestId, index), parts[index]);
-  }
-  // Publish the manifest only after all parts are saved. No RPC runs before this succeeds.
-  await SecureStore.setItemAsync(key, JSON.stringify({ requestId: request.requestId, count: parts.length }));
+  await withOwnerLock(request.ownerId, async () => {
+    const key = ownerKey(request.ownerId);
+    const value = JSON.stringify(request);
+    const existing = await readManifest(key);
+    if (existing) {
+      if (existing.requestId === request.requestId) return;
+      throw new Error('Pending room already exists');
+    }
+    // Keep each value well below historical SecureStore size limits, including multibyte text.
+    const parts = value.match(/[\s\S]{1,400}/gu) ?? [];
+    if (!parts.length || parts.length > 4096) throw new Error('Pending room too large');
+    for (let index = 0; index < parts.length; index++) {
+      await SecureStore.setItemAsync(partKey(key, request.requestId, index), parts[index]);
+    }
+    // Publish the manifest only after all parts are saved. No RPC runs before this succeeds.
+    await SecureStore.setItemAsync(key, JSON.stringify({ requestId: request.requestId, count: parts.length }));
+  });
 }
 
 export async function clearPendingTemplateRoom(ownerId: string, requestId: string) {
-  const key = ownerKey(ownerId);
   if (Platform.OS === 'web') {
-    const value = window.localStorage.getItem(key);
-    if (value && parseTemplateRoomRequest(value, ownerId).requestId === requestId) window.localStorage.removeItem(key);
+    clearWebPendingTemplateRoom(window.localStorage, ownerId, requestId);
     return;
   }
-  const manifest = await readManifest(key);
-  if (!manifest || manifest.requestId !== requestId) return;
-  await SecureStore.deleteItemAsync(key);
-  await Promise.allSettled(Array.from({ length: manifest.count }, (_, index) =>
-    SecureStore.deleteItemAsync(partKey(key, requestId, index))));
+  await withOwnerLock(ownerId, async () => {
+    const key = ownerKey(ownerId);
+    const manifest = await readManifest(key);
+    if (!manifest || manifest.requestId !== requestId) return;
+    await SecureStore.deleteItemAsync(key);
+    await Promise.allSettled(Array.from({ length: manifest.count }, (_, index) =>
+      SecureStore.deleteItemAsync(partKey(key, requestId, index))));
+  });
 }

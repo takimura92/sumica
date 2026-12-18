@@ -76,3 +76,7 @@ select 'room_templates', id, jsonb_array_length(shape_vertices)
 from public.room_templates
 where jsonb_array_length(shape_vertices) > 50;
 ```
+
+## テンプレート登録の要求ID
+
+`20261218150000_create_template_room_atomically.sql` は初回適用から非公開テーブルに要求IDを保存する。旧版を適用済みの環境では `20261219100000_protect_template_room_requests.sql` が部屋テーブルをロックし、旧列の移行からRPCの置換・旧列の削除までを同じトランザクションで実行する。旧版で書き換えられた要求IDの正当性は移行時に復元できないため、旧版を適用済みの場合は適用前にバックアップと既存の対応関係を確認する。

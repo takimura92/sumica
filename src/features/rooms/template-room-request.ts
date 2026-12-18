@@ -31,5 +31,5 @@ export function parseTemplateRoomRequest(value: string, ownerId: string): Templa
 export function isUncertainRoomSaveError(error: unknown) {
   const code = typeof error === 'object' && error && 'code' in error && typeof error.code === 'string' ? error.code : '';
   // Transport and gateway errors cannot establish whether a transaction committed.
-  return !code || code.startsWith('PGRST') || code.startsWith('08') || code === '57014' || code === '42501';
+  return !code || code.startsWith('PGRST') || code.startsWith('08') || code === '57014';
 }

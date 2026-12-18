@@ -1,5 +1,8 @@
--- Preserve previously completed requests in a table inaccessible to app clients.
-create table sumica_private.template_room_requests (
+-- Support installations that already ran the earlier migration.
+-- Hold the room lock through backfill, RPC replacement, and removal of the old column.
+begin;
+lock table public.rooms in access exclusive mode;
+create table if not exists sumica_private.template_room_requests (
   profile_id uuid not null,
   request_id uuid not null,
   room_id uuid not null unique references public.rooms(id) on delete cascade,
@@ -8,9 +11,18 @@ create table sumica_private.template_room_requests (
 alter table sumica_private.template_room_requests enable row level security;
 revoke all on sumica_private.template_room_requests from public, anon, authenticated;
 
-insert into sumica_private.template_room_requests(profile_id, request_id, room_id)
-select profile_id, creation_request_id, id from public.rooms
-where creation_request_id is not null;
+do $$
+begin
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'rooms' and column_name = 'creation_request_id'
+  ) then
+    insert into sumica_private.template_room_requests(profile_id, request_id, room_id)
+    select profile_id, creation_request_id, id from public.rooms
+    where creation_request_id is not null;
+  end if;
+end;
+$$;
 
 create or replace function public.create_template_room(
   p_request_id uuid,
@@ -107,4 +119,5 @@ $$;
 revoke all on function public.create_template_room_for_owner(uuid, uuid, text, text, jsonb, jsonb, text, jsonb) from public, anon;
 grant execute on function public.create_template_room_for_owner(uuid, uuid, text, text, jsonb, jsonb, text, jsonb) to authenticated;
 
-alter table public.rooms drop column creation_request_id;
+alter table public.rooms drop column if exists creation_request_id;
+commit;
