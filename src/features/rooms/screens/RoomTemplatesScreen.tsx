@@ -11,13 +11,12 @@ export function RoomTemplatesScreen() {
       <Text className="text-base text-text-secondary">自分の部屋に近いレイアウトを選んで、かんたんに登録できます</Text>
       <View className="flex-row flex-wrap justify-between gap-y-3">
         {ROOM_TEMPLATES.map((template, index) => (
-          <Pressable key={template.id} accessibilityRole="button" accessibilityLabel={`テンプレート${index + 1}、約${template.areaTatami}畳を選ぶ`}
+          <Pressable key={template.id} accessibilityRole="button" accessibilityLabel={`候補${index + 1}の部屋を選ぶ`}
             onPress={() => router.replace({ pathname: '/rooms/new', params: { templateId: template.id } })}
             className="w-[48%] overflow-hidden rounded-xl border border-border bg-surface active:bg-primary-light">
             <RoomOutlinePreview floorMaterial={template.floorMaterial} vertices={templateVertices(template)}
               openings={templateOpenings(template)} furniture={templateFurniture(template)} />
-            <View className="gap-1 p-3">
-              <Text className="text-xs text-text-secondary">約{template.areaTatami}畳</Text>
+            <View className="p-3">
               <Text className="text-sm font-semibold text-primary-dark">この部屋を選ぶ</Text>
             </View>
           </Pressable>
