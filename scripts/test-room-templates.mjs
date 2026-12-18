@@ -57,6 +57,17 @@ test('家具と窓・ドアが編集可能な部屋の内側に収まる', () =>
   }
 });
 
+test('3つ目の中央家具とソファの向きが初期配置へ反映される', () => {
+  const third = ROOM_TEMPLATES[2];
+  const furniture = templateFurniture(third);
+  assert.equal(furniture.find(item => item.x === 160 && item.y === 175)?.catalog_id, 'coffeeTableNatural');
+  for (const template of ROOM_TEMPLATES) {
+    for (const sofa of templateFurniture(template).filter(item => item.catalog_id === 'sofa')) {
+      assert.equal(sofa.rotation, 180, template.id);
+    }
+  }
+});
+
 test('テンプレートのコピーを編集しても元データに影響しない', () => {
   const template = ROOM_TEMPLATES[0];
   const first = templateFurniture(template);

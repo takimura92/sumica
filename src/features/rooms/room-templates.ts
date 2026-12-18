@@ -34,7 +34,7 @@ export const ROOM_TEMPLATES: readonly RoomTemplate[] = [
       { catalogId: 'bookshelfWood', x: 125, y: 28, width: 48, depth: 25 },
       { catalogId: 'bed', x: 285, y: 74, width: 110, depth: 200, rotation: 90, color: 'sky' },
       { catalogId: 'roundRug', x: 230, y: 245, width: 165, depth: 165, color: 'green' },
-      { catalogId: 'sofa', x: 85, y: 295, width: 135, depth: 65, color: 'gray' },
+      { catalogId: 'sofa', x: 85, y: 295, width: 135, depth: 65, rotation: 180, color: 'gray' },
     ],
   },
   {
@@ -44,7 +44,7 @@ export const ROOM_TEMPLATES: readonly RoomTemplate[] = [
       { catalogId: 'bed', x: 145, y: 75, width: 105, depth: 210, rotation: 90, color: 'sky' },
       { catalogId: 'desk', x: 350, y: 52, width: 90, depth: 55 },
       { catalogId: 'bookshelfWood', x: 45, y: 230, width: 70, depth: 30 },
-      { catalogId: 'sofa', x: 260, y: 295, width: 170, depth: 84, color: 'gray' },
+      { catalogId: 'sofa', x: 260, y: 295, width: 170, depth: 84, rotation: 180, color: 'gray' },
     ],
   },
   {
@@ -52,8 +52,8 @@ export const ROOM_TEMPLATES: readonly RoomTemplate[] = [
     areaTatami: 6, roomType: '自室', floorMaterial: defaultFloorMaterial, width: 400, depth: 360,
     furniture: [
       { catalogId: 'bed', x: 235, y: 70, width: 110, depth: 220, rotation: 90, color: 'sky' },
-      { catalogId: 'desk', x: 160, y: 175, width: 120, depth: 65 },
-      { catalogId: 'sofa', x: 260, y: 295, width: 175, depth: 85, color: 'gray' },
+      { catalogId: 'coffeeTableNatural', x: 160, y: 175, width: 120, depth: 65 },
+      { catalogId: 'sofa', x: 260, y: 295, width: 175, depth: 85, rotation: 180, color: 'gray' },
     ],
   },
   {
