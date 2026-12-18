@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Text } from 'react-native';
+import { Alert, Platform, Text } from 'react-native';
 
 import { PrimaryButton } from '../../../components/PrimaryButton';
 import { ScreenLayout } from '../../../components/ScreenLayout';
@@ -18,13 +18,19 @@ export function SignOutScreen() {
 
     void runAuthAction(async () => {
       setHasError(false);
+      const released = await removePushDevice(session.user.id).catch(() => false);
+      if (!released && Platform.OS !== 'web') {
+        Alert.alert('端末通知の解除を確認できませんでした', 'ログアウトは続行し、次回ログイン時に端末登録の解除を再試行します。');
+      }
       try {
-        await removePushDevice(session.user.id);
         const { error } = await client.auth.signOut({ scope: 'local' });
         if (error) throw error;
       } catch {
-        setPushProfile(session.user.id);
-        setHasError(true);
+        const { data } = await client.auth.getSession();
+        if (data.session?.user.id === session.user.id) {
+          setPushProfile(session.user.id);
+          setHasError(true);
+        }
       }
     });
   }

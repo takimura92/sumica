@@ -1,6 +1,7 @@
 import { useFocusEffect } from 'expo-router';
+import * as Linking from 'expo-linking';
 import { useCallback, useRef, useState } from 'react';
-import { Platform, Switch, Text, View } from 'react-native';
+import { AppState, Platform, Switch, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
 import { LoadingSpinner } from '../../../components/LoadingSpinner';
@@ -42,7 +43,13 @@ export function NotificationSettingsScreen() {
 
   useFocusEffect(useCallback(() => {
     loadSettings();
-    return () => request.current?.abort();
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active') loadSettings();
+    });
+    return () => {
+      subscription.remove();
+      request.current?.abort();
+    };
   }, [loadSettings]));
 
   async function changeEnabled(next: boolean) {
@@ -58,7 +65,7 @@ export function NotificationSettingsScreen() {
       if (next) {
         const status = await registerPushDevice(profileId, true);
         setDeviceStatus(status);
-        if (status === 'permission_required' || status === 'error' || status === 'configuration_missing') {
+        if (status === 'permission_required' || status === 'permission_blocked' || status === 'error' || status === 'configuration_missing') {
           setMessage('端末へのプッシュ通知は準備できていません。アプリ内では通知を確認できます。');
         }
       }
@@ -94,6 +101,14 @@ export function NotificationSettingsScreen() {
           </View>
           {enabled && deviceStatus === 'permission_required' && (
             <PrimaryButton label="端末の通知を許可する" busy={saving} onPress={() => void changeEnabled(true)} />
+          )}
+          {enabled && deviceStatus === 'permission_blocked' && (
+            <>
+              <Text className="text-sm text-text-secondary">端末の設定からsumicaの通知を許可してください。</Text>
+              <PrimaryButton label="端末の設定を開く" disabled={saving} onPress={() => {
+                void Linking.openSettings().catch(() => setMessage('端末の設定を開き、sumicaの通知を許可してください。'));
+              }} />
+            </>
           )}
           {enabled && deviceStatus === 'error' && (
             <PrimaryButton label="端末の通知登録を再試行" busy={saving} onPress={() => void changeEnabled(true)} />

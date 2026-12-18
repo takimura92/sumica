@@ -1,9 +1,10 @@
 import { isAuthRetryableFetchError } from '@supabase/supabase-js';
 import { Link } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, Text } from 'react-native';
 
 import { supabase } from '../../../lib/supabase';
+import { hasPendingPushRelease } from '../../notifications/push-device';
 import { useAuth } from '../AuthProvider';
 import { AuthForm, type Credentials } from '../components/AuthForm';
 import { AuthScreenLayout } from '../components/AuthScreenLayout';
@@ -13,6 +14,15 @@ const CONNECTION_ERROR = 'ログインできませんでした。接続を確認
 export function SignInScreen() {
   const { runAuthAction, isSubmitting } = useAuth();
   const [errorMessage, setErrorMessage] = useState('');
+  const [pendingRelease, setPendingRelease] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void hasPendingPushRelease().then(pending => {
+      if (active) setPendingRelease(pending);
+    }, () => undefined);
+    return () => { active = false; };
+  }, []);
 
   function handleSignIn(credentials: Credentials) {
     void runAuthAction(async () => {
@@ -43,6 +53,9 @@ export function SignInScreen() {
 
   return (
     <AuthScreenLayout title="ログイン" alternateHref="/signup" alternateLabel="新規登録へ">
+      {pendingRelease && <Text accessibilityRole="alert" className="rounded-xl bg-danger-light p-3 text-sm text-text-primary">
+        端末通知の解除を確認できませんでした。次回ログイン時に再試行します。
+      </Text>}
       <AuthForm
         passwordAutoComplete="current-password"
         submitLabel="ログイン"

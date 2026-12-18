@@ -146,11 +146,22 @@ begin
   assert (select count(*) = 1 from public.claim_reminder_deliveries(20, cutoff + interval '2 days'));
   set local role authenticated;
   insert into public.maintenance_logs(cleaning_target_id, activity_type, performed_at)
-    values(bath_b, 'cleaning', cutoff + interval '2 days');
+    values(bath_b, 'washing', cutoff + interval '2 days');
+  update public.maintenance_logs set activity_type='cleaning'
+    where cleaning_target_id=bath_b and activity_type='washing';
   set local role service_role;
   assert (select count(*) = 0 from public.authorize_reminder_delivery(notification_a, cutoff + interval '2 days'));
   assert (select status = 'cancelled' and inbox_visible from public.notifications where id = notification_a);
   assert public.queue_due_reminders(cutoff + interval '2 days') = 0;
+  set local role authenticated;
+  perform public.retire_notification_installation(owner_b, installation);
+  begin
+    perform public.register_notification_device(owner_b, installation, 'ExponentPushToken[test-device-a]', null);
+    raise exception 'A retired installation was registered again';
+  exception when insufficient_privilege then null;
+  end;
+  installation := gen_random_uuid();
+  perform public.register_notification_device(owner_b, installation, 'ExponentPushToken[test-device-a]', null);
   reset role;
   delete from auth.sessions where id = session_b;
   set local role service_role;
