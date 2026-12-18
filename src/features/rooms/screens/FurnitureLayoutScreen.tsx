@@ -1,7 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
-import { GestureHandlerRootView, useNativeGesture } from 'react-native-gesture-handler';
+import { GestureHandlerRootView, useNativeGesture, type NativeGesture } from 'react-native-gesture-handler';
 
 import { PrimaryButton } from '../../../components/PrimaryButton';
 import { ScreenLayout } from '../../../components/ScreenLayout';
@@ -74,7 +74,7 @@ function SavedRoomFurniture({ roomId }: { roomId: string }) {
   );
 }
 
-export function FurnitureLayoutEditor({ roomId, vertices, openings, room, initialFurniture, initialAdditionIds, floorMaterial, onSaveDraft, onCancelDraft, embedded = false }: {
+export function FurnitureLayoutEditor({ roomId, vertices, openings, room, initialFurniture, initialAdditionIds, floorMaterial, onSaveDraft, onCancelDraft, parentScrollGesture, embedded = false }: {
   roomId: string;
   vertices: RoomPoint[];
   openings?: RoomOpening[];
@@ -84,6 +84,7 @@ export function FurnitureLayoutEditor({ roomId, vertices, openings, room, initia
   floorMaterial?: string | null;
   onSaveDraft?: (furniture: FurniturePlacement[], additionIds: string[]) => void;
   onCancelDraft?: () => void;
+  parentScrollGesture?: NativeGesture;
   embedded?: boolean;
 }) {
   const bounds = getRoomBounds(vertices);
@@ -97,7 +98,7 @@ export function FurnitureLayoutEditor({ roomId, vertices, openings, room, initia
     initialAdditionIds ?? (room?.existingFurniture ?? furniture).map(item => item.id),
   );
   const nativeScrollGesture = useNativeGesture({});
-  const scrollGesture = Platform.OS === 'web' ? undefined : nativeScrollGesture;
+  const scrollGesture = Platform.OS === 'web' ? undefined : parentScrollGesture ?? nativeScrollGesture;
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [showColors, setShowColors] = useState(false);
   const [showFurniturePicker, setShowFurniturePicker] = useState(false);

@@ -1,7 +1,8 @@
 import { router } from 'expo-router';
+import * as Crypto from 'expo-crypto';
 import { useRef, useState } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
-import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import type { NativeGesture } from 'react-native-gesture-handler';
 
 import { PrimaryButton } from '../../../components/PrimaryButton';
 import { defaultFloorMaterial, floorOptions } from '../layout/flooring';
@@ -15,7 +16,7 @@ import {
   doorSwingFits, locateOpening, MIN_OPENING_WIDTH, openingOnWall, roomWalls,
   type RoomOpening, type RoomPoint,
 } from '../layout/room-outline';
-import { listActiveFurnitureCatalogIds, loadRoom, saveFurnitureLayout, saveRoom, type RoomLayout } from '../room-data';
+import { createTemplateRoom, listActiveFurnitureCatalogIds, saveRoom, type RoomLayout } from '../room-data';
 import { templateFurniture as makeTemplateFurniture, templateOpenings, templateVertices, type RoomTemplate } from '../room-templates';
 import { FurnitureLayoutEditor } from '../screens/FurnitureLayoutScreen';
 
@@ -32,11 +33,12 @@ function Choice({ label, selected = false, danger = false, onPress }: { label: s
   );
 }
 
-export function RoomSettingsForm({ room, template, onSaved, onSavingChange }: {
+export function RoomSettingsForm({ room, template, onSaved, onSavingChange, scrollGesture }: {
   room?: RoomLayout;
   template?: RoomTemplate;
   onSaved?: () => void;
   onSavingChange?: (saving: boolean) => void;
+  scrollGesture?: NativeGesture;
 }) {
   const [roomType, setRoomType] = useState(room?.room_type ?? template?.roomType ?? '');
   const [floorMaterial, setFloorMaterial] = useState(room ? room.floor_material ?? '' : template ? template.floorMaterial ?? '' : defaultFloorMaterial);
@@ -47,7 +49,8 @@ export function RoomSettingsForm({ room, template, onSaved, onSavingChange }: {
   const [draftFurniture, setDraftFurniture] = useState<FurniturePlacement[]>(() => template ? makeTemplateFurniture(template) : []);
   const [draftAdditionIds, setDraftAdditionIds] = useState<string[]>(() => template ? makeTemplateFurniture(template).map(item => item.id) : []);
   const [editingTemplateFurniture, setEditingTemplateFurniture] = useState(false);
-  const pendingRoomId = useRef<string | null>(null);
+  const pendingRequestId = useRef<string | null>(null);
+  const [retryPending, setRetryPending] = useState(false);
   const [wallIndex, setWallIndex] = useState(0);
   const [openingIndex, setOpeningIndex] = useState<number | null>(null);
   const [placement, setPlacement] = useState<{ kind: RoomOpening['structure_type']; index?: number } | null>(null);
@@ -55,6 +58,8 @@ export function RoomSettingsForm({ room, template, onSaved, onSavingChange }: {
   const [feedback, setFeedback] = useState('');
   const [saving, setSaving] = useState(false);
   const busy = useRef(false);
+  const completed = useRef(false);
+  const [isCompleted, setIsCompleted] = useState(false);
   const walls = roomWalls(vertices ?? []);
   const cannotSave = saving || editingOutline || editingTemplateFurniture || !!placement || openingIndex !== null || !roomType.trim();
   const editingOpening = openingIndex === null ? undefined : openings[openingIndex];
@@ -154,7 +159,7 @@ export function RoomSettingsForm({ room, template, onSaved, onSavingChange }: {
   }
 
   async function save() {
-    if (cannotSave || busy.current) return;
+    if (cannotSave || busy.current || completed.current) return;
     if (openings.some(opening => locateOpening(walls, opening) < 0)) {
       setFeedback('壁から外れた窓・ドアを配置し直してから保存してください。');
       return;
@@ -173,7 +178,7 @@ export function RoomSettingsForm({ room, template, onSaved, onSavingChange }: {
     onSavingChange?.(true);
     setFeedback('');
     try {
-      if (template) {
+      if (template && vertices && draftFurniture.length > 0 && !pendingRequestId.current) {
         const activeIds = await listActiveFurnitureCatalogIds();
         const unavailable = draftFurniture.find(item => !activeIds.includes(item.catalog_id));
         if (unavailable) {
@@ -181,16 +186,17 @@ export function RoomSettingsForm({ room, template, onSaved, onSavingChange }: {
           return;
         }
       }
-      const priorRoom = pendingRoomId.current ? await loadRoom(pendingRoomId.current) : room;
-      const id = await saveRoom(priorRoom, roomType, vertices, openings, floorMaterial || null);
       if (template) {
-        pendingRoomId.current = id;
-        const savedRoom = await loadRoom(id);
-        await saveFurnitureLayout(savedRoom, draftFurniture, draftAdditionIds);
-        pendingRoomId.current = null;
+        pendingRequestId.current ??= Crypto.randomUUID();
+        await createTemplateRoom(pendingRequestId.current, roomType, vertices, openings, floorMaterial || null, draftFurniture, draftAdditionIds);
+        pendingRequestId.current = null;
+        setRetryPending(false);
+        completed.current = true;
+        setIsCompleted(true);
         router.dismissTo('/');
         return;
       }
+      const id = await saveRoom(room, roomType, vertices, openings, floorMaterial || null);
       const furnitureRoute = { pathname: '/rooms/[roomId]/furniture' as const, params: { roomId: id } };
       if (vertices && !room?.isFurnitureConfigured) {
         if (onSaved) {
@@ -203,11 +209,17 @@ export function RoomSettingsForm({ room, template, onSaved, onSavingChange }: {
         router.dismissTo('/');
       }
     } catch (error) {
-      setFeedback(typeof error === 'object' && error && 'code' in error && error.code === '40001'
-        ? '部屋が別の操作で更新されました。画面を開き直してから編集してください。'
-        : pendingRoomId.current
-          ? '部屋の情報は保存されましたが、家具の配置を保存できませんでした。もう一度「部屋を保存」を押してください。'
+      const code = typeof error === 'object' && error && 'code' in error && typeof error.code === 'string' ? error.code : '';
+      if (template && pendingRequestId.current && (!code || code.startsWith('PGRST0'))) {
+        setRetryPending(true);
+        setFeedback('保存結果を確認できませんでした。内容を変更せず、もう一度「部屋を保存」を押してください。');
+      } else {
+        pendingRequestId.current = null;
+        setRetryPending(false);
+        setFeedback(code === '40001'
+          ? '部屋が別の操作で更新されました。画面を開き直してから編集してください。'
           : '部屋を保存できませんでした。接続を確認して、もう一度お試しください。');
+      }
     } finally {
       busy.current = false;
       setSaving(false);
@@ -216,17 +228,19 @@ export function RoomSettingsForm({ room, template, onSaved, onSavingChange }: {
   }
 
   if (editingTemplateFurniture && vertices && template) {
-    return <GestureHandlerRootView className="gap-4">
+    return <View className="gap-4">
       <Text accessibilityRole="header" className="text-lg font-semibold text-text-primary">{template.name}の家具配置</Text>
       <FurnitureLayoutEditor key={template.id} roomId="template-draft" vertices={vertices} openings={openings}
         floorMaterial={floorMaterial} initialFurniture={draftFurniture} initialAdditionIds={draftAdditionIds} embedded
+        parentScrollGesture={scrollGesture}
         onSaveDraft={(items, ids) => { setDraftFurniture(items); setDraftAdditionIds(ids); setEditingTemplateFurniture(false); setFeedback(''); }}
         onCancelDraft={() => setEditingTemplateFurniture(false)} />
-    </GestureHandlerRootView>;
+    </View>;
   }
 
   return (
     <View className="gap-5" pointerEvents={saving ? 'none' : 'auto'}>
+      <View className="gap-5" pointerEvents={retryPending ? 'none' : 'auto'}>
       <RoomSettingDropdown label="部屋の種類" placeholder="種類を選ぶ" value={roomType} options={ROOM_TYPES}
         expanded={openDropdown === 'type'} onToggle={() => toggleDropdown('type')}
         onSelect={value => { setRoomType(value); setOpenDropdown(null); }} />
@@ -324,8 +338,9 @@ export function RoomSettingsForm({ room, template, onSaved, onSavingChange }: {
         <Text className="text-sm text-text-secondary">{draftFurniture.length}点を配置。登録前に移動・回転・追加・削除できます。</Text>
         <Choice label="家具配置を編集" onPress={() => { setOpenDropdown(null); setEditingTemplateFurniture(true); }} />
       </View>}
+      </View>
       {!!feedback && !placement && <Text accessibilityRole="alert" className="rounded-xl bg-danger-light p-3 text-text-primary">{feedback}</Text>}
-      <PrimaryButton label="部屋を保存" disabled={cannotSave} busy={saving} onPress={() => void save()} />
+      <PrimaryButton label="部屋を保存" disabled={cannotSave || isCompleted} busy={saving} onPress={() => void save()} />
     </View>
   );
 }

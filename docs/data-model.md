@@ -312,6 +312,7 @@ erDiagram
 | `profile_id` | `uuid` | FK → `profiles.id`（CASCADE） | 不可 | 所有者のプロフィール |
 | `name` | `text` | ― | 不可 | 表示名 |
 | `room_type` | `text` | ― | 不可 | 部屋の種類 |
+| `creation_request_id` | `uuid` | 所有者ごとに一意 | 可 | テンプレートからの登録を再試行する際の要求ID |
 | `area_tatami` | `double precision` | 正の有限値 | 可 | 任意の畳数 |
 | `shape_vertices` | `jsonb` | ― | 可 | 時計回りの外周頂点 |
 | `floor_material` | `text` | ― | 可 | 床材。部屋の設定から任意に選択し、未設定時はNULL |
@@ -320,6 +321,8 @@ erDiagram
 | `created_at` | `timestamptz` | DEFAULT `now()` | 不可 | 作成日時 |
 | `updated_at` | `timestamptz` | DEFAULT `now()` | 不可 | 最終更新日時。更新トリガーで設定 |
 | `deleted_at` | `timestamptz` | ― | 可 | 論理削除日時。未削除時はNULL |
+
+テンプレートからの新規登録は `create_template_room` で部屋・家具・基本清掃対象を1トランザクションで保存する。同じ所有者と要求IDで再試行した場合は既存の部屋IDを返し、家具・清掃対象を追加し直さない。間取りなしの場合は家具保存を実行しない。
 
 ### `furniture_catalog`
 

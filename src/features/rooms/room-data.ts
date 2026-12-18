@@ -78,7 +78,7 @@ export async function saveFurnitureLayout(room: RoomLayout, placements: Furnitur
   if (error) throw error;
 }
 
-export async function saveRoom(room: RoomLayout | undefined, roomType: string, vertices: RoomPoint[] | null, openings: RoomOpening[], floorMaterial: string | null): Promise<string> {
+async function roomName(room: RoomLayout | undefined, roomType: string) {
   let name = room?.name ?? roomType;
   if (room?.room_type !== roomType) {
     const rooms = await listRooms();
@@ -86,6 +86,27 @@ export async function saveRoom(room: RoomLayout | undefined, roomType: string, v
     name = roomType;
     for (let number = 2; taken.has(name); number++) name = `${roomType} ${number}`;
   }
+  return name;
+}
+
+export async function createTemplateRoom(requestId: string, roomType: string, vertices: RoomPoint[] | null,
+  openings: RoomOpening[], floorMaterial: string | null, furniture: FurniturePlacement[], additionIds: string[]): Promise<string> {
+  const name = await roomName(undefined, roomType);
+  const { data, error } = await roomClient().rpc('create_template_room', {
+    p_request_id: requestId,
+    p_name: name,
+    p_room_type: roomType,
+    p_vertices: vertices,
+    p_openings: openings,
+    p_floor_material: floorMaterial,
+    p_items: vertices ? furniturePayload(furniture, additionIds, new Set()) : [],
+  });
+  if (error || typeof data !== 'string') throw error ?? new Error('Template room save returned no ID');
+  return data;
+}
+
+export async function saveRoom(room: RoomLayout | undefined, roomType: string, vertices: RoomPoint[] | null, openings: RoomOpening[], floorMaterial: string | null): Promise<string> {
+  const name = await roomName(room, roomType);
   const { data, error } = await roomClient().rpc('save_room_layout', {
     p_room_id: room?.id ?? null,
     p_updated_at: room?.updated_at ?? null,
