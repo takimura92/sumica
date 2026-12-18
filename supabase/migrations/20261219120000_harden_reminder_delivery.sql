@@ -62,12 +62,13 @@ declare
   saved_id uuid;
 begin
   if owner_id is null or owner_id is distinct from p_expected_owner or p_installation is null
-    or p_token is null or length(p_token) > 256
-    or not exists (select 1 from auth.sessions s where s.id = session_id and s.user_id = owner_id
-      and (s.not_after is null or s.not_after > now())) then
+    or p_token is null or length(p_token) > 256 then
     raise exception 'Invalid device session' using errcode = '42501';
   end if;
   perform pg_advisory_xact_lock(hashtextextended(p_installation::text, 0));
+  perform 1 from auth.sessions s where s.id = session_id and s.user_id = owner_id
+    and (s.not_after is null or s.not_after > clock_timestamp()) for share;
+  if not found then raise exception 'Invalid device session' using errcode = '42501'; end if;
   -- A legacy token without an installation secret can only be upgraded by its owner.
   delete from public.push_tokens where installation_id = p_installation and expo_push_token <> p_token;
   insert into public.push_tokens(profile_id, expo_push_token, device_name, installation_id, auth_session_id)
@@ -95,6 +96,28 @@ end;
 $$;
 revoke all on function public.release_notification_device(uuid,uuid,text) from public, anon;
 grant execute on function public.release_notification_device(uuid,uuid,text) to authenticated;
+
+-- The managed account-wide setting must retain its published notifications.
+-- Other notification settings keep their existing owner-scoped write access.
+drop policy notification_settings_owner on public.notification_settings;
+create policy notification_settings_owner_select on public.notification_settings
+for select to authenticated using (profile_id = (select auth.uid()));
+create policy notification_settings_owner_insert on public.notification_settings
+for insert to authenticated with check (
+  profile_id = (select auth.uid()) and not (notification_type = 'cleaning_reminder' and cleaning_target_id is null)
+);
+create policy notification_settings_owner_update on public.notification_settings
+for update to authenticated using (
+  profile_id = (select auth.uid()) and not (notification_type = 'cleaning_reminder' and cleaning_target_id is null)
+) with check (
+  profile_id = (select auth.uid()) and not (notification_type = 'cleaning_reminder' and cleaning_target_id is null)
+);
+create policy notification_settings_owner_delete on public.notification_settings
+for delete to authenticated using (
+  profile_id = (select auth.uid()) and not (notification_type = 'cleaning_reminder' and cleaning_target_id is null)
+);
+-- This existing RPC checks auth.uid(), accepts no target owner and serializes writes per owner.
+alter function public.set_cleaning_reminder_enabled(boolean) security definer;
 
 create function public.set_cleaning_reminder_for_owner(p_expected_owner uuid, p_enabled boolean)
 returns void language plpgsql security invoker set search_path = '' as $$
@@ -139,7 +162,7 @@ revoke all on function public.claim_reminder_deliveries(integer,timestamptz) fro
 grant execute on function public.claim_reminder_deliveries(integer,timestamptz) to service_role;
 
 -- Authorize a delivery once, serializing the decision with settings and device changes.
-create function public.authorize_reminder_delivery(p_notification_id uuid, p_now timestamptz default clock_timestamp())
+create function public.authorize_reminder_delivery(p_notification_id uuid, p_now timestamptz default null)
 returns table(id uuid, expo_push_token text)
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -151,8 +174,17 @@ begin
   select * into setting from public.notification_settings s where s.id=notice.notification_setting_id for share;
   select * into notice from public.notifications n where n.id=p_notification_id for update;
   if not found or notice.status <> 'processing' or notice.delivery_started_at is not null then return; end if;
+  -- Use the same parent locks as layout edits and recording a cleaning operation.
+  -- Recheck eligibility after any concurrent changes have committed.
+  perform 1 from public.rooms r join public.cleaning_targets t on t.room_id=r.id
+    where t.id=notice.cleaning_target_id for share of r;
+  perform 1 from public.furniture f join public.cleaning_targets t on t.furniture_id=f.id
+    where t.id=notice.cleaning_target_id for share of f;
+  perform 1 from public.cleaning_targets t where t.id=notice.cleaning_target_id for update;
+  p_now := coalesce(p_now, clock_timestamp());
   if setting.id is null or not setting.enabled or setting.notification_type <> 'cleaning_reminder' or setting.cleaning_target_id is not null
-    or notice.notification_type <> 'cleaning_reminder' or (notice.scheduled_at at time zone 'Asia/Tokyo')::date <> (p_now at time zone 'Asia/Tokyo')::date
+    or notice.notification_type <> 'cleaning_reminder' or notice.scheduled_at > p_now
+    or (notice.scheduled_at at time zone 'Asia/Tokyo')::date <> (p_now at time zone 'Asia/Tokyo')::date
     or not exists(select 1 from public.cleaning_targets t join public.rooms r on r.id=t.room_id
        where t.id=notice.cleaning_target_id and t.is_active and t.default_activity_type='cleaning' and r.deleted_at is null and r.profile_id=notice.profile_id
          and (t.furniture_id is null or exists(select 1 from public.furniture f where f.id=t.furniture_id and f.deleted_at is null)))

@@ -55,3 +55,55 @@ test('reminder dispatch drains multiple claim batches and only sends authorized 
   assert.equal(updates.length, 20);
   assert.ok(messages.every(message => !message.title.includes('Private') && !message.body.includes('Private')));
 });
+
+test('a stalled Expo token request releases the queue for device logout', async () => {
+  const { outputText: pushDevice } = ts.transpileModule(
+    readFileSync('src/features/notifications/push-device.ts', 'utf8'),
+    { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } },
+  );
+  const storage = new Map([
+    ['sumica.push-installation', 'installation'],
+    ['sumica.push-installation-owner', 'owner'],
+  ]);
+  const calls = [];
+  let tokenRequests = 0;
+  const modules = {
+    'expo-constants': { __esModule: true, default: { easConfig: { projectId: 'test' } }, ExecutionEnvironment: { StoreClient: 'storeClient' } },
+    'expo-device': { isDevice: true },
+    'expo-crypto': { randomUUID: () => 'installation' },
+    'expo-secure-store': {
+      getItemAsync: async key => storage.get(key) ?? null,
+      setItemAsync: async (key, value) => storage.set(key, value),
+      deleteItemAsync: async key => storage.delete(key),
+    },
+    'react-native': { Platform: { OS: 'ios' } },
+    'expo-notifications': {
+      getPermissionsAsync: async () => ({ granted: true }),
+      getExpoPushTokenAsync: () => {
+        tokenRequests++;
+        return new Promise(() => {});
+      },
+    },
+    '../../lib/supabase': {
+      supabase: {
+        rpc(name) {
+          calls.push(name);
+          return name === 'notification_device_delivery_pending'
+            ? { abortSignal: async () => ({ data: false }) } : Promise.resolve({});
+        },
+      },
+    },
+    './notification-data': {
+      waitForNotificationDelivery: async check => !await check(new AbortController().signal),
+    },
+  };
+  const exports = {};
+  vm.runInNewContext(pushDevice, {
+    exports, require: name => modules[name], setTimeout: callback => setTimeout(callback, 0), clearTimeout,
+  });
+  exports.setPushProfile('owner');
+  assert.equal(await exports.registerPushDevice('owner'), 'error');
+  assert.equal(tokenRequests, 1);
+  await exports.removePushDevice('owner');
+  assert.deepEqual(calls, ['release_notification_device', 'notification_device_delivery_pending']);
+});

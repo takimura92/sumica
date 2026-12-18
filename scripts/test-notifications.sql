@@ -43,6 +43,21 @@ begin
   select id into strict global_a from public.notification_settings where profile_id = owner_a
     and notification_type = 'cleaning_reminder' and cleaning_target_id is null;
   assert (select enabled and frequency = 'biweekly' and notify_at = time '17:00' from public.notification_settings where id = global_a);
+  begin
+    insert into public.notification_settings(profile_id, notification_type, enabled)
+      values(owner_a, 'cleaning_reminder', true);
+    raise exception 'Direct duplicate reminder setting accepted';
+  exception when insufficient_privilege then null;
+  end;
+  update public.notification_settings set notification_type = 'risk_alert' where id = global_a;
+  assert not found;
+  delete from public.notification_settings where id = global_a;
+  assert not found;
+  assert exists(select 1 from public.notification_settings where id = global_a and enabled);
+  -- Other kinds of settings keep the original owner-scoped access.
+  insert into public.notification_settings(profile_id, notification_type, enabled) values(owner_a, 'risk_alert', true);
+  delete from public.notification_settings where profile_id = owner_a and notification_type = 'risk_alert';
+  assert found;
   perform public.register_notification_device(owner_a, installation, 'ExponentPushToken[test-device-a]', null);
 
   perform set_config('request.jwt.claim.sub', owner_b::text, true);
@@ -71,6 +86,9 @@ begin
   set local role authenticated;
   perform set_config('request.jwt.claim.sub', owner_a::text, true);
   assert public.cleaning_reminder_delivery_pending(owner_a);
+  assert public.notification_device_delivery_pending(owner_a, installation);
+  delete from public.notification_settings where id = global_a;
+  assert not found;
   assert public.notification_device_delivery_pending(owner_a, installation);
   perform public.set_cleaning_reminder_enabled(false);
   set local role service_role;
@@ -106,6 +124,11 @@ begin
   set local role authenticated;
   assert not exists(select 1 from public.notifications where id = notification_a);
   begin
+    perform public.set_cleaning_reminder_for_owner(owner_a, true);
+    raise exception 'Another account changed a managed reminder';
+  exception when insufficient_privilege then null;
+  end;
+  begin
     perform public.register_notification_device(owner_b, gen_random_uuid(), 'ExponentPushToken[test-device-a]', null);
     raise exception 'Unrelated installation took ownership';
   exception when insufficient_privilege then null;
@@ -128,6 +151,17 @@ begin
   assert (select count(*) = 0 from public.authorize_reminder_delivery(notification_a, cutoff + interval '2 days'));
   assert (select status = 'cancelled' and inbox_visible from public.notifications where id = notification_a);
   assert public.queue_due_reminders(cutoff + interval '2 days') = 0;
+  reset role;
+  delete from auth.sessions where id = session_b;
+  set local role service_role;
+  assert public.queue_due_reminders(cutoff + interval '16 days') = 1;
+  assert (select count(*) = 0 from public.claim_reminder_deliveries(20, cutoff + interval '16 days'));
+  set local role authenticated;
+  begin
+    perform public.register_notification_device(owner_b, installation, 'ExponentPushToken[test-device-a]', null);
+    raise exception 'Revoked session registered a device';
+  exception when insufficient_privilege then null;
+  end;
 end;
 $$;
 rollback;

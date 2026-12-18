@@ -52,6 +52,9 @@ export function NotificationSettingsScreen() {
     setSaving(true);
     setMessage('');
     try {
+      const confirmed = await setReminderEnabled(profileId, next);
+      setEnabled(next);
+      if (!confirmed) setMessage('通知はオフになりました。配信確定済みの通知は、処理が完了するまで届く場合があります。');
       if (next) {
         const status = await registerPushDevice(profileId, true);
         setDeviceStatus(status);
@@ -59,9 +62,6 @@ export function NotificationSettingsScreen() {
           setMessage('端末へのプッシュ通知は準備できていません。アプリ内では通知を確認できます。');
         }
       }
-      const confirmed = await setReminderEnabled(profileId, next);
-      setEnabled(next);
-      if (!confirmed) setMessage('通知はオフになりました。配信確定済みの通知は、処理が完了するまで届く場合があります。');
     } catch {
       setMessage('通知設定を保存できませんでした。もう一度お試しください。');
     } finally {

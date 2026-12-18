@@ -32,7 +32,7 @@ export function NotificationInboxProvider({ profileId, children }: PropsWithChil
     setError(false);
     const controller = new AbortController();
     request.current = controller;
-    void listNotifications(controller.signal).then(items => {
+    void listNotifications(profileId, controller.signal).then(items => {
       if (!controller.signal.aborted) {
         setRemoteItems(items);
         setError(false);

@@ -44,10 +44,10 @@ async function unregisterStoredToken(profileId: string) {
   });
   if (error) throw error;
   const client = supabase;
-  const confirmed = await waitForNotificationDelivery(async () => {
+  const confirmed = await waitForNotificationDelivery(async signal => {
     const { data, error: pendingError } = await client.rpc('notification_device_delivery_pending', {
       p_expected_owner: profileId, p_installation: installation,
-    });
+    }).abortSignal(signal);
     if (pendingError) throw pendingError;
     return data === true;
   });
@@ -61,6 +61,22 @@ async function getInstallation() {
   const installation = Crypto.randomUUID();
   await SecureStore.setItemAsync(INSTALLATION_KEY, installation);
   return installation;
+}
+
+// A slow Expo network call must not keep the serialized registration queue occupied.
+async function getExpoToken(notifications: typeof import('expo-notifications'), projectId: string, devicePushToken?: DevicePushToken) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const result = await Promise.race([
+      notifications.getExpoPushTokenAsync({ projectId, devicePushToken }),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('Push token request timed out')), 10_000);
+      }),
+    ]);
+    return result.data;
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
 }
 
 export function registerPushDevice(profileId: string, requestPermission = false, devicePushToken?: DevicePushToken): Promise<PushDeviceStatus> {
@@ -96,7 +112,7 @@ export function registerPushDevice(profileId: string, requestPermission = false,
         return 'permission_required';
       }
       if (activeProfile !== profileId) return 'idle';
-      const { data: token } = await notifications.getExpoPushTokenAsync({ projectId, devicePushToken });
+      const token = await getExpoToken(notifications, projectId, devicePushToken);
       if (activeProfile !== profileId) return 'idle';
       const key = TOKEN_KEY_PREFIX + profileId;
       // Persist before the request so a partial failure can still be cleaned up at logout.

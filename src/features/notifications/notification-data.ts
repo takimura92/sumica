@@ -27,32 +27,35 @@ export async function setReminderEnabled(profileId: string, enabled: boolean) {
   const { error } = await notificationClient().rpc('set_cleaning_reminder_for_owner', { p_expected_owner: profileId, p_enabled: enabled });
   if (error) throw error;
   if (enabled) return true;
-  return waitForNotificationDelivery(async () => {
+  return waitForNotificationDelivery(async signal => {
     const { data, error: pendingError } = await notificationClient().rpc('cleaning_reminder_delivery_pending', {
       p_expected_owner: profileId,
-    });
+    }).abortSignal(signal);
     if (pendingError) throw pendingError;
     return data === true;
   });
 }
 
-export async function waitForNotificationDelivery(isPending: () => Promise<boolean>) {
-  const deadline = Date.now() + 30_000;
+export async function waitForNotificationDelivery(isPending: (signal: AbortSignal) => Promise<boolean>) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 30_000);
   try {
-    while (Date.now() < deadline) {
-      if (!await isPending()) return true;
+    while (!controller.signal.aborted) {
+      if (!await isPending(controller.signal)) return !controller.signal.aborted;
       await new Promise(resolve => setTimeout(resolve, 750));
     }
   } catch {
     // The setting or registration change is already committed; confirmation can be retried.
+  } finally {
+    clearTimeout(timeout);
   }
   return false;
 }
 
-export async function listNotifications(signal: AbortSignal): Promise<NotificationItem[]> {
+export async function listNotifications(profileId: string, signal: AbortSignal): Promise<NotificationItem[]> {
   const { data, error } = await notificationClient().from('notifications')
     .select('id,cleaning_target_id,title,body,scheduled_at,status')
-    .lte('scheduled_at', new Date().toISOString()).eq('inbox_visible', true)
+    .eq('profile_id', profileId).lte('scheduled_at', new Date().toISOString()).eq('inbox_visible', true)
     .order('scheduled_at', { ascending: false }).order('id').limit(100).abortSignal(signal);
   if (error) throw error;
   return data;
