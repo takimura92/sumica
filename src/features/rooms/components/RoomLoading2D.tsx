@@ -5,7 +5,7 @@ import Animated, { cancelAnimation, Easing, Extrapolation, interpolate, useAnima
 import { defaultFloorMaterial, flooringFor } from '../layout/flooring';
 import { furnitureCatalog, type CatalogId } from '../layout/furniture-catalog';
 
-const LABEL = '部屋を準備しています';
+const LABEL = '部屋を読み込んでいます';
 
 function RoomFurniture({ id, start, className, time }: {
   id: CatalogId;
