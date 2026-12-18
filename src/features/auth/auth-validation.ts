@@ -1,7 +1,10 @@
 export const MIN_PASSWORD_LENGTH = 8;
 
 export function isValidEmail(email: string) {
-  return /^[^\s@.<>(),;:"\\]+(?:\.[^\s@.<>(),;:"\\]+)*@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/i.test(email.trim());
+  const [local, domain, extra] = email.trim().split('@');
+  if (extra !== undefined || !domain || !/^[^\s@.<>(),;:"\\]+(?:\.[^\s@.<>(),;:"\\]+)*$/.test(local)) return false;
+  const labels = domain.split('.');
+  return labels.length > 1 && labels.every(label => /^[\p{L}\p{N}](?:[\p{L}\p{M}\p{N}-]*[\p{L}\p{M}\p{N}])?$/u.test(label));
 }
 
 export type RecoveryLink =
@@ -12,6 +15,7 @@ export type RecoveryLink =
 export function parseRecoveryLink(url: string): RecoveryLink | null {
   try {
     const parsed = new URL(url);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
     const fragment = new URLSearchParams(parsed.hash.slice(1));
     const get = (key: string) => fragment.get(key) ?? parsed.searchParams.get(key);
     const type = get('type');
@@ -27,6 +31,15 @@ export function parseRecoveryLink(url: string): RecoveryLink | null {
   } catch {
     return null;
   }
+}
+
+export function isRecoverySessionMissing(error: { name?: string; code?: string }) {
+  return error.name === 'AuthSessionMissingError'
+    || error.code === 'session_not_found' || error.code === 'refresh_token_not_found' || error.code === 'bad_jwt';
+}
+
+export function shouldSignOutAfterRecovery(completed: boolean, recoveredUserId: string | null, signedInUserId?: string) {
+  return completed && recoveredUserId !== null && recoveredUserId === signedInUserId;
 }
 
 export function passwordUpdateErrorMessage(code?: string) {

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { PrimaryButton } from '../../../components/PrimaryButton';
@@ -20,6 +20,7 @@ export function AuthForm({
   passwordAutoComplete, submitLabel, errorMessage, onClearError, onSubmit,
 }: AuthFormProps) {
   const { hasRestoreError, isSubmitting } = useAuth();
+  const errorId = useId();
   const [email, setEmail] = useState('');
   const [emailTouched, setEmailTouched] = useState(false);
   const [passwordTouched, setPasswordTouched] = useState(false);
@@ -49,8 +50,10 @@ export function AuthForm({
             onClearError();
           }}
           invalid={emailInvalid}
+          errorDescriptionId={errorId + '-email'}
+          errorMessage="正しいメールアドレスを入力してください。"
         />
-        {emailInvalid && <Text accessibilityRole="alert" className="text-sm text-danger-dark">正しいメールアドレスを入力してください。</Text>}
+        {emailInvalid && <Text nativeID={errorId + '-email'} accessibilityRole="alert" className="text-sm text-danger-dark">正しいメールアドレスを入力してください。</Text>}
       </View>
       <View className="gap-2">
         <Text className="text-base text-text-primary">パスワード{requiresNewPassword ? `（${MIN_PASSWORD_LENGTH}文字以上）` : ''}</Text>
@@ -68,10 +71,12 @@ export function AuthForm({
             onClearError();
           }}
           invalid={passwordTouched && !!password && shortPassword}
+          errorDescriptionId={errorId + '-password'}
+          errorMessage={`パスワードは${MIN_PASSWORD_LENGTH}文字以上にしてください。`}
         />
       </View>
       {passwordTouched && !!password && shortPassword && (
-        <Text accessibilityRole="alert" className="text-sm text-danger-dark">パスワードは{MIN_PASSWORD_LENGTH}文字以上にしてください。</Text>
+        <Text nativeID={errorId + '-password'} accessibilityRole="alert" className="text-sm text-danger-dark">パスワードは{MIN_PASSWORD_LENGTH}文字以上にしてください。</Text>
       )}
       {!!errorMessage && (
         <Text accessibilityRole="alert" className="rounded-xl bg-danger-light p-3 text-base text-text-primary">

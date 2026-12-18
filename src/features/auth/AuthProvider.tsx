@@ -22,7 +22,8 @@ const initialAuthState: AuthState = {
 type AuthContextValue = AuthState & {
   recoveryLink: RecoveryLink | null;
   recoveryRevision: number;
-  clearRecoveryLink: () => void;
+  isCurrentRecovery: (revision: number) => boolean;
+  clearRecoveryLink: (revision: number) => boolean;
   retrySession: () => void;
   isSubmitting: boolean;
   runAuthAction: (action: () => Promise<void>) => Promise<void>;
@@ -39,6 +40,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const actionInProgress = useRef(false);
   const lastRecoveryUrl = useRef<string | null>(null);
+  const recoveryRevisionRef = useRef(0);
 
   useEffect(() => {
     let active = true;
@@ -48,7 +50,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       if (!link) return;
       lastRecoveryUrl.current = url;
       setRecoveryLink(link);
-      setRecoveryRevision(revision => revision + 1);
+      setRecoveryRevision(++recoveryRevisionRef.current);
       // Remove recovery credentials from browser history before opening the form.
       if (Platform.OS === 'web' && typeof window !== 'undefined') {
         const current = new URL(window.location.href);
@@ -69,10 +71,15 @@ export function AuthProvider({ children }: PropsWithChildren) {
     return () => { active = false; subscription.remove(); };
   }, []);
 
-  const clearRecoveryLink = useCallback(() => {
+  const isCurrentRecovery = useCallback((revision: number) =>
+    recoveryRevisionRef.current === revision && lastRecoveryUrl.current !== null, []);
+
+  const clearRecoveryLink = useCallback((revision: number) => {
+    if (!isCurrentRecovery(revision)) return false;
     lastRecoveryUrl.current = null;
     setRecoveryLink(null);
-  }, []);
+    return true;
+  }, [isCurrentRecovery]);
 
   const runAuthAction = useCallback(async (action: () => Promise<void>) => {
     if (actionInProgress.current || authState.isLoading || authState.hasRestoreError) return;
@@ -122,7 +129,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
   }, [attempt]);
 
   return (
-    <AuthContext.Provider value={{ ...authState, isLoading: authState.isLoading || checkingLink, recoveryLink, recoveryRevision, clearRecoveryLink, retrySession, isSubmitting, runAuthAction }}>
+    <AuthContext.Provider value={{ ...authState, isLoading: authState.isLoading || checkingLink, recoveryLink, recoveryRevision, isCurrentRecovery, clearRecoveryLink, retrySession, isSubmitting, runAuthAction }}>
       {children}
     </AuthContext.Provider>
   );
