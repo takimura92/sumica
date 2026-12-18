@@ -12,11 +12,12 @@ import { ScreenLayout } from '../components/ScreenLayout';
 import { AuthProvider, useAuth } from '../features/auth/AuthProvider';
 
 function RootNavigator() {
-  const { session, isLoading } = useAuth();
+  const { session, isLoading, recoveryLink } = useAuth();
   const insets = useSafeAreaInsets();
 
   const path = usePathname();
-  const showFooter = !!session && !!footerTab(path);
+  const signedIn = !!session && !recoveryLink;
+  const showFooter = signedIn && !!footerTab(path);
 
   if (isLoading) {
     return (
@@ -30,14 +31,17 @@ function RootNavigator() {
 
   return (
     <View className="flex-1 bg-background">
-      {!!session && <AppHeader />}
-      <SafeAreaInsetsContext.Provider value={session ? { ...insets, top: 0, bottom: showFooter ? 0 : insets.bottom } : insets}>
+      {signedIn && <AppHeader />}
+      <SafeAreaInsetsContext.Provider value={signedIn ? { ...insets, top: 0, bottom: showFooter ? 0 : insets.bottom } : insets}>
         <Stack screenOptions={{ headerShown: false }}>
-          <Stack.Protected guard={!session} redirectTo="(tabs)">
+          <Stack.Protected guard={!session && !recoveryLink} redirectTo={recoveryLink ? "(auth)/reset-password" : "(tabs)"}>
             <Stack.Screen name="(auth)/signin" />
             <Stack.Screen name="(auth)/signup" />
           </Stack.Protected>
-          <Stack.Protected guard={!!session} redirectTo="(auth)/signin">
+          <Stack.Protected guard={!session || !!recoveryLink}>
+            <Stack.Screen name="(auth)/reset-password" />
+          </Stack.Protected>
+          <Stack.Protected guard={signedIn} redirectTo={recoveryLink ? "(auth)/reset-password" : "(auth)/signin"}>
             <Stack.Screen name="(tabs)" />
             <Stack.Screen name="cleaning/history" />
             <Stack.Screen name="cleaning/[targetId]/index" />

@@ -1,0 +1,36 @@
+export const MIN_PASSWORD_LENGTH = 8;
+
+export function isValidEmail(email: string) {
+  return /^[^\s@.<>(),;:"\\]+(?:\.[^\s@.<>(),;:"\\]+)*@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/i.test(email.trim());
+}
+
+export type RecoveryLink =
+  | { kind: 'session'; accessToken: string; refreshToken: string }
+  | { kind: 'token'; tokenHash: string }
+  | { kind: 'invalid' };
+
+export function parseRecoveryLink(url: string): RecoveryLink | null {
+  try {
+    const parsed = new URL(url);
+    const fragment = new URLSearchParams(parsed.hash.slice(1));
+    const get = (key: string) => fragment.get(key) ?? parsed.searchParams.get(key);
+    const type = get('type');
+    if (type !== 'recovery') {
+      return get('error_code') === 'otp_expired' ? { kind: 'invalid' } : null;
+    }
+    const accessToken = get('access_token');
+    const refreshToken = get('refresh_token');
+    const tokenHash = get('token_hash');
+    if (accessToken && refreshToken) return { kind: 'session', accessToken, refreshToken };
+    if (tokenHash) return { kind: 'token', tokenHash };
+    return { kind: 'invalid' };
+  } catch {
+    return null;
+  }
+}
+
+export function passwordUpdateErrorMessage(code?: string) {
+  if (code === 'same_password') return '現在のパスワードと同じです。異なるパスワードを入力してください。';
+  if (code === 'weak_password') return 'パスワードが安全性の条件を満たしていません。8文字以上の、より強いパスワードを入力してください。';
+  return '変更できませんでした。時間をおいてもう一度お試しください。';
+}

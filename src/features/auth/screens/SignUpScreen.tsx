@@ -1,6 +1,5 @@
 import { isAuthRetryableFetchError } from '@supabase/supabase-js';
 import { useState } from 'react';
-import { Text } from 'react-native';
 
 import { supabase } from '../../../lib/supabase';
 import { useAuth } from '../AuthProvider';
@@ -12,7 +11,6 @@ const CONNECTION_ERROR = '新規登録できませんでした。接続を確認
 export function SignUpScreen() {
   const { runAuthAction } = useAuth();
   const [errorMessage, setErrorMessage] = useState('');
-  const [needsConfirmation, setNeedsConfirmation] = useState(false);
 
   function handleSignUp(credentials: Credentials) {
     void runAuthAction(async () => {
@@ -25,7 +23,9 @@ export function SignUpScreen() {
       try {
         const { data, error } = await supabase.auth.signUp(credentials);
         if (!error) {
-          setNeedsConfirmation(!data.session);
+          if (!data.session) setErrorMessage('登録を完了できませんでした。ログインをお試しください。');
+        } else if (error.code === 'user_already_exists' || error.code === 'email_exists') {
+          setErrorMessage('このメールアドレスで登録済みです。ログインまたはパスワード再設定をお試しください。');
         } else if (isAuthRetryableFetchError(error)) {
           setErrorMessage(CONNECTION_ERROR);
         } else if (error.code === 'weak_password') {
@@ -43,19 +43,13 @@ export function SignUpScreen() {
 
   return (
     <AuthScreenLayout title="新規登録" alternateHref="/signin" alternateLabel="ログインへ">
-      {needsConfirmation ? (
-        <Text accessibilityLiveRegion="polite" className="text-base text-text-primary">
-          受信箱と迷惑メールを確認してください。確認メール内のリンクを開いたあと、入力したメールアドレスとパスワードでログインしてください。
-        </Text>
-      ) : (
-        <AuthForm
-          passwordAutoComplete="new-password"
-          submitLabel="新規登録"
-          errorMessage={errorMessage}
-          onClearError={() => setErrorMessage('')}
-          onSubmit={handleSignUp}
-        />
-      )}
+      <AuthForm
+        passwordAutoComplete="new-password"
+        submitLabel="新規登録"
+        errorMessage={errorMessage}
+        onClearError={() => setErrorMessage('')}
+        onSubmit={handleSignUp}
+      />
     </AuthScreenLayout>
   );
 }

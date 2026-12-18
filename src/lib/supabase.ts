@@ -19,7 +19,15 @@ export const supabase = supabaseUrl && supabaseKey
         } : {}),
         persistSession: true,
         autoRefreshToken: true,
-        detectSessionInUrl: Platform.OS === 'web',
+        detectSessionInUrl: false,
       },
     })
   : null;
+
+// A password recovery session is temporary and must never replace the app session.
+export function createRecoveryClient() {
+  if (!supabaseUrl || !supabaseKey) return null;
+  return createClient(supabaseUrl, supabaseKey, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: 'sumica-password-recovery' },
+  });
+}
