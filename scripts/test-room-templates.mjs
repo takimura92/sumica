@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import vm from 'node:vm';
@@ -32,12 +32,11 @@ const { furnitureFitsOutline } = loadModule(path.join(base, 'layout/layout-geome
 const { furniturePayload } = loadModule(path.join(base, 'layout/furniture-order.ts'));
 const { roomWalls, locateOpening, doorSwingFits } = loadModule(path.join(base, 'layout/room-outline.ts'));
 
-test('6枚のプレビューに対応した独立したテンプレートがある', () => {
+test('6種類の独立したテンプレートはフローリングを初期値にする', () => {
   assert.equal(ROOM_TEMPLATES.length, 6);
   assert.equal(new Set(ROOM_TEMPLATES.map(item => item.id)).size, 6);
-  assert.equal(new Set(ROOM_TEMPLATES.map(item => item.preview)).size, 6);
   for (const template of ROOM_TEMPLATES) {
-    assert.equal(existsSync(template.preview), true, template.id);
+    assert.equal(template.floorMaterial, 'フローリング', template.id);
     assert.equal(template.areaTatami, 6);
     assert.ok(template.furniture.length > 0);
   }
