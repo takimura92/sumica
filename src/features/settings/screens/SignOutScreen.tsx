@@ -6,6 +6,7 @@ import { ScreenLayout } from '../../../components/ScreenLayout';
 import { ScreenLink } from '../../../components/ScreenLink';
 import { supabase } from '../../../lib/supabase';
 import { useAuth } from '../../auth/AuthProvider';
+import { removePushDevice, setPushProfile } from '../../notifications/push-device';
 
 export function SignOutScreen() {
   const { session, isSubmitting, runAuthAction } = useAuth();
@@ -18,9 +19,11 @@ export function SignOutScreen() {
     void runAuthAction(async () => {
       setHasError(false);
       try {
+        await removePushDevice(session.user.id);
         const { error } = await client.auth.signOut({ scope: 'local' });
         if (error) setHasError(true);
       } catch {
+        setPushProfile(session.user.id);
         setHasError(true);
       }
     });

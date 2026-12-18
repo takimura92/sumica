@@ -253,6 +253,7 @@ erDiagram
         uuid profile_id FK
         uuid notification_setting_id FK
         uuid cleaning_target_id FK
+        text notification_type
         text title
         text body
         text status
@@ -569,7 +570,7 @@ Expo Pushトークンは端末上のアプリの通知先を示す。同じト�
 
 ### `notifications`
 
-通知の送信予定・送信履歴。 `(notification_setting_id, profile_id)` は同じ所有者の設定を参照する。指定された清掃対象も同一所有者に属する。`sent` は通知サービスの受理を表す。端末への到達は別途扱う。
+通知の送信予定・送信履歴。掃除リマインダーはアカウント全体の有効設定と掃除履歴から毎日17時（日本時間）に14日以上未掃除の対象をサーバーが判定して作成する。設定・対象・日本時間の日付で重複を防ぎ、`processing` で送信権を確保する。 `(notification_setting_id, profile_id)` は同じ所有者の設定を参照する。指定された清掃対象も同一所有者に属する。`sent` は通知サービスの受理を表す。端末への到達は別途扱う。
 
 | カラム名 | データ型 | 制約・初期値 | NULL許容 | メモ |
 | --- | --- | --- | --- | --- |
@@ -577,9 +578,10 @@ Expo Pushトークンは端末上のアプリの通知先を示す。同じト�
 | `profile_id` | `uuid` | FK → `profiles.id`（CASCADE） | 不可 | 所有者のプロフィール |
 | `notification_setting_id` | `uuid` | FK → `notification_settings.id`（複合） | 不可 | 同じ所有者の通知設定 |
 | `cleaning_target_id` | `uuid` | FK → `cleaning_targets.id`（NO ACTION） | 可 | 対象となる清掃対象 |
+| `notification_type` | `text` | 設定時の通知種類 | 不可 | 送信時の種類の保持 |
 | `title` | `text` | ― | 不可 | 表示用の見出し |
 | `body` | `text` | ― | 不可 | 通知の本文 |
-| `status` | `text` | DEFAULT `'pending'`、`pending` / `sent` / `failed` / `cancelled` | 不可 | 配信処理の状態 |
+| `status` | `text` | DEFAULT `'pending'`、`pending` / `processing` / `sent` / `failed` / `cancelled` | 不可 | 配信処理の状態 |
 | `scheduled_at` | `timestamptz` | ― | 不可 | 送信予定日時 |
 | `sent_at` | `timestamptz` | ― | 可 | 通知サービスが送信要求を受理した日時 |
 | `created_at` | `timestamptz` | DEFAULT `now()` | 不可 | 作成日時 |

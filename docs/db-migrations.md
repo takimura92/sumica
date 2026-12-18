@@ -38,6 +38,10 @@ Preview・Productionへの反映経路は環境構築時に決める。適用前
 3. インデックス、4引数版RPCの定義・実行権限、既存家具の並べ替えと新規追加後の再読み込みを確認する。成功後に限り `supabase migration repair 20261216110000 --status applied --linked` で履歴を合わせる。SQL成功後に履歴調整だけが失敗した場合は、実スキーマを再確認して履歴調整だけを再試行する。
 4. `supabase db push --include-all --dry-run` で両バージョンが対象外になったことを確認し、残る変更は個別にレビューする。すでに旧RPCで受理された順序は復元できないため、該当する家具は再度並べ替えて保存する。
 
+### 枕の清掃対象マイグレーションのトランザクション実行
+
+`20261218090000_get_or_create_pillow.sql` が `LOCK TABLE can only be used in transaction blocks` で停止した場合は、履歴と実スキーマを確認する。枕用インデックスとRPCが未作成であることを確認し、元のSQL全体を `begin;` と `commit;` で囲んで一括実行する。成功後にインデックス・RPC・実行権限を確認し、`supabase migration repair 20261218090000 --status applied --linked` で履歴を合わせる。続けて `supabase db push --include-all --dry-run` で残りを確認する。
+
 ## 初期スキーマの適用
 
 ローカルで未使用の環境を用意し、プロジェクトルートで次を実行する。確認メール用の `[local_smtp]` 設定に対応する Supabase CLI v2.108.0 以降を使い、`supabase --version` で確認する。CLI 2.x のバージョンを固定する場合は、各コマンドの `supabase` を `npx --yes supabase@2.108.0` に置き換える。シードは無効で、マイグレーションから空のスキーマを構築する。

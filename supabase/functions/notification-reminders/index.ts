@@ -1,0 +1,113 @@
+import { createClient } from 'npm:@supabase/supabase-js@2';
+
+type ClaimedNotification = {
+  notification_id: string;
+  profile_id: string;
+  cleaning_target_id: string | null;
+  title: string;
+  body: string;
+};
+type PushToken = { id: string; expo_push_token: string };
+type PushTicket = { status: 'ok' | 'error'; details?: { error?: string } };
+
+const EXPO_ENDPOINT = 'https://exp.host/--/api/v2/push/send';
+const BATCH_SIZE = 100;
+
+Deno.serve(async request => {
+  if (request.method !== 'POST') return Response.json({ error: 'method_not_allowed' }, { status: 405 });
+  const secret = Deno.env.get('NOTIFICATION_CRON_SECRET');
+  const url = Deno.env.get('SUPABASE_URL');
+  const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+  if (!secret || !url || !serviceKey) return Response.json({ error: 'configuration_missing' }, { status: 503 });
+  if (request.headers.get('X-Notification-Cron-Secret') !== secret) {
+    return Response.json({ error: 'unauthorized' }, { status: 401 });
+  }
+
+  const client = createClient(url, serviceKey, { auth: { persistSession: false } });
+  const { data: queued, error: queueError } = await client.rpc('queue_due_reminders');
+  if (queueError) return Response.json({ error: 'queue_failed' }, { status: 500 });
+  const { data: claims, error: claimError } = await client.rpc('claim_reminder_notifications', { p_limit: 20 });
+  if (claimError) return Response.json({ error: 'claim_failed' }, { status: 500 });
+
+  async function dispatch(item: ClaimedNotification) {
+    let accepted = false;
+    let nextStatus = 'failed';
+    try {
+      // Recheck the setting and tokens just before dispatch, including logout and opt-out.
+      const { data: current, error: currentError } = await client.from('notifications')
+        .select('id, notification_settings!inner(enabled)')
+        .eq('id', item.notification_id).eq('status', 'processing')
+        .eq('notification_settings.enabled', true).maybeSingle();
+      if (currentError) throw currentError;
+      if (!current) {
+        nextStatus = 'cancelled';
+      } else {
+        const { data: tokens, error: tokenError } = await client.from('push_tokens')
+          .select('id,expo_push_token').eq('profile_id', item.profile_id);
+        if (tokenError) throw tokenError;
+
+        if (!tokens.length) {
+          nextStatus = 'pending';
+        } else {
+          const accessToken = Deno.env.get('EXPO_ACCESS_TOKEN');
+          for (let offset = 0; offset < tokens.length; offset += BATCH_SIZE) {
+            const batch = (tokens as PushToken[]).slice(offset, offset + BATCH_SIZE);
+            const response = await fetch(EXPO_ENDPOINT, {
+              method: 'POST',
+              headers: {
+                Accept: 'application/json',
+                'Content-Type': 'application/json',
+                ...(accessToken ? { Authorization: 'Bearer ' + accessToken } : {}),
+              },
+              body: JSON.stringify(batch.map(token => ({
+                to: token.expo_push_token,
+                title: item.title,
+                body: item.body,
+                channelId: 'reminders',
+                data: { profile_id: item.profile_id, cleaning_target_id: item.cleaning_target_id },
+              }))),
+              signal: AbortSignal.timeout(8000),
+            });
+            if (!response.ok) throw new Error('Expo push request failed');
+            const payload = await response.json() as { data?: PushTicket[] };
+            if (!Array.isArray(payload.data) || payload.data.length !== batch.length) {
+              throw new Error('Invalid Expo push tickets');
+            }
+            const invalidTokens: PushToken[] = [];
+            payload.data.forEach((ticket, index) => {
+              if (ticket.status === 'ok') accepted = true;
+              if (ticket.status === 'error' && ticket.details?.error === 'DeviceNotRegistered') {
+                invalidTokens.push(batch[index]);
+              }
+            });
+            for (const token of invalidTokens) {
+              await client.from('push_tokens').delete().eq('id', token.id)
+                .eq('profile_id', item.profile_id).eq('expo_push_token', token.expo_push_token);
+            }
+          }
+          nextStatus = accepted ? 'sent' : 'failed';
+        }
+      }
+    } catch {
+      // Do not retry an ambiguous request: some push tickets may already have been accepted.
+      nextStatus = accepted ? 'sent' : 'failed';
+    }
+
+    const { error } = await client.from('notifications')
+      .update({ status: nextStatus, sent_at: nextStatus === 'sent' ? new Date().toISOString() : null })
+      .eq('id', item.notification_id).eq('status', 'processing');
+    return error ? 'update_failed' : nextStatus;
+  }
+
+  const results: string[] = [];
+  // Limit simultaneous dispatch requests to avoid overwhelming the Expo service.
+  for (let offset = 0; offset < (claims ?? []).length; offset += 5) {
+    results.push(...await Promise.all((claims as ClaimedNotification[]).slice(offset, offset + 5).map(dispatch)));
+  }
+  return Response.json({
+    queued,
+    claimed: results.length,
+    sent: results.filter(status => status === 'sent').length,
+    failed: results.filter(status => status === 'failed' || status === 'update_failed').length,
+  });
+});

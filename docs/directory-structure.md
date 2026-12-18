@@ -53,6 +53,7 @@ metro.config.js              # MetroとUniwindの設定
 | 清掃対象詳細、掃除・洗濯記録 | `/cleaning/:targetId`、`/cleaning/:targetId/record` |
 | 清掃履歴 | `/cleaning/history`。対象から開く場合は `targetId` を渡す |
 | 環境情報入力 | `/environment/input` |
+| 通知一覧 | `/notifications` |
 | 掃除優先順位 | `/risk-assessment/priorities` |
 | アカウント設定、通知設定、ログアウト | `/settings/account`、`/settings/notifications`、`/settings/signout` |
 
