@@ -9,8 +9,9 @@ import { ScreenLink } from '../../../components/ScreenLink';
 import { RoomLoading2D } from '../components/RoomLoading2D';
 import { FurnitureColorPicker, FurniturePreview } from '../layout/FurnitureColorPicker';
 import { FurniturePicker } from '../layout/FurniturePicker';
-import { furnitureCatalog, orderFurnitureLayers, placeFurniture, type CatalogId, type FurniturePlacement } from '../layout/furniture-catalog';
-import { fitRoom, furnitureFitsOutline, getRoomBounds, keepInsideRoom, toRoomPoint } from '../layout/layout-geometry';
+import { furnitureCatalog, placeFurniture, type CatalogId, type FurniturePlacement } from '../layout/furniture-catalog';
+import { inAdditionOrder } from '../layout/furniture-order';
+import { adjacentLayerIndex, fitRoom, furnitureFitsOutline, getRoomBounds, keepInsideRoom, moveFurnitureLayer, toRoomPoint } from '../layout/layout-geometry';
 import LayoutPreview from '../layout/LayoutPreview';
 import { roomContainsPoint, type RoomOpening, type RoomPoint } from '../layout/room-outline';
 import { listActiveFurnitureCatalogIds, loadRoom, saveFurnitureLayout, type RoomLayout } from '../room-data';
@@ -86,6 +87,9 @@ function FurnitureLayoutEditor({ roomId, vertices, openings, room }: {
     placeFurniture('sofa-0', 'sofa', 254, 312),
   ] : room?.furniturePlacements ?? [] }));
   const { furniture, appliedMove, feedback } = layout;
+  const [additionIds, setAdditionIds] = useState(() =>
+    (room?.existingFurniture ?? furniture).map(item => item.id),
+  );
   const nativeScrollGesture = useNativeGesture({});
   const scrollGesture = Platform.OS === 'web' ? undefined : nativeScrollGesture;
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -157,7 +161,8 @@ function FurnitureLayoutEditor({ roomId, vertices, openings, room }: {
     }
     nextId.current++;
     setFeedback('');
-    setFurniture(items => orderFurnitureLayers([...items, placement]));
+    setFurniture(items => [...items, placement]);
+    setAdditionIds(ids => [...ids, id]);
     setShowFurniturePicker(false);
     setSelectedId(id);
   }
@@ -213,7 +218,7 @@ function FurnitureLayoutEditor({ roomId, vertices, openings, room }: {
           return;
         }
       }
-      await saveFurnitureLayout(room, furniture);
+      await saveFurnitureLayout(room, furniture, additionIds);
       router.dismissTo('/');
     } catch (error) {
       setSaveError(typeof error === 'object' && error && 'code' in error && error.code === '40001'
@@ -280,7 +285,7 @@ function FurnitureLayoutEditor({ roomId, vertices, openings, room }: {
           )}
         </View>
         <View className="flex-row flex-wrap gap-2">
-          {furniture.map((item, index) => (
+          {inAdditionOrder(furniture, additionIds).map((item, index) => (
             <Pressable
               key={item.id}
               accessibilityRole="button"
@@ -300,6 +305,21 @@ function FurnitureLayoutEditor({ roomId, vertices, openings, room }: {
             value={selected.color}
             onChange={color => changeSelected(item => ({ ...item, color }))}
           />
+        )}
+        {selected && furniture.length > 1 && (
+          <View className="flex-row flex-wrap items-center gap-2">
+            <Text className="text-sm font-semibold text-text-primary">重なり順</Text>
+            <EditorButton
+              label="上へ"
+              disabled={adjacentLayerIndex(furniture, selected.id, 'up') < 0}
+              onPress={() => setFurniture(items => moveFurnitureLayer(items, selected.id, 'up'))}
+            />
+            <EditorButton
+              label="下へ"
+              disabled={adjacentLayerIndex(furniture, selected.id, 'down') < 0}
+              onPress={() => setFurniture(items => moveFurnitureLayer(items, selected.id, 'down'))}
+            />
+          </View>
         )}
         {selected && (
             <View className="flex-row flex-wrap gap-2 border-t border-border pt-3">

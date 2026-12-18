@@ -26,6 +26,88 @@ export function toRoomPoint(x: number, y: number, viewport: LayoutViewport): Poi
   return { x: (x - viewport.offsetX) / viewport.scale, y: (y - viewport.offsetY) / viewport.scale };
 }
 
+function isRound(item: FurniturePlacement) {
+  'worklet';
+  return ['roundRug', 'bin', 'stoolWood', 'sideTableWood', 'beanBag'].includes(item.catalog_id);
+}
+
+function cornerCutout(item: FurniturePlacement) {
+  'worklet';
+  if (item.catalog_id === 'cornerSofa') return { x: 130 / 200, y: 80 / 145 };
+  if (item.catalog_id === 'cornerTable') return { x: 100 / 160, y: 60 / 125 };
+  return null;
+}
+
+// Split an L shape into its top bar and lower right leg in local coordinates.
+function footprints(item: FurniturePlacement) {
+  const cut = cornerCutout(item);
+  if (!cut) return [item];
+  const angle = item.rotation * Math.PI / 180;
+  function part(left: number, top: number, width: number, depth: number) {
+    const dx = (left + width / 2 - 0.5) * item.width;
+    const dy = (top + depth / 2 - 0.5) * item.depth;
+    return {
+      ...item, width: width * item.width, depth: depth * item.depth,
+      x: item.x + dx * Math.cos(angle) - dy * Math.sin(angle),
+      y: item.y + dx * Math.sin(angle) + dy * Math.cos(angle),
+    };
+  }
+  return [part(0, 0, 1, cut.y), part(cut.x, cut.y, 1 - cut.x, 1 - cut.y)];
+}
+
+function circleOverlapsBox(circle: FurniturePlacement, box: FurniturePlacement) {
+  const angle = box.rotation * Math.PI / 180;
+  const dx = circle.x - box.x;
+  const dy = circle.y - box.y;
+  const x = Math.abs(dx * Math.cos(angle) + dy * Math.sin(angle));
+  const y = Math.abs(dy * Math.cos(angle) - dx * Math.sin(angle));
+  return Math.hypot(Math.max(0, x - box.width / 2), Math.max(0, y - box.depth / 2)) + 1e-6 < circle.width / 2;
+}
+
+function overlaps(a: FurniturePlacement, b: FurniturePlacement) {
+  if (isRound(a) && isRound(b)) {
+    return Math.hypot(a.x - b.x, a.y - b.y) + 1e-6 < (a.width + b.width) / 2;
+  }
+  if (isRound(a)) return circleOverlapsBox(a, b);
+  if (isRound(b)) return circleOverlapsBox(b, a);
+  return overlapsOnAxes(a, b) && overlapsOnAxes(b, a);
+}
+
+// Project both footprints onto the local axes of a. Touching edges do not overlap.
+function overlapsOnAxes(a: FurniturePlacement, b: FurniturePlacement) {
+  const angle = a.rotation * Math.PI / 180;
+  const relative = (b.rotation - a.rotation) * Math.PI / 180;
+  const cos = Math.abs(Math.cos(relative));
+  const sin = Math.abs(Math.sin(relative));
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const x = Math.abs(dx * Math.cos(angle) + dy * Math.sin(angle));
+  const y = Math.abs(dy * Math.cos(angle) - dx * Math.sin(angle));
+  return 2 * x + 1e-6 < a.width + b.width * cos + b.depth * sin &&
+    2 * y + 1e-6 < a.depth + b.width * sin + b.depth * cos;
+}
+
+export function adjacentLayerIndex(items: readonly FurniturePlacement[], id: string, direction: 'up' | 'down') {
+  const index = items.findIndex(item => item.id === id);
+  if (index < 0) return -1;
+  const selected = footprints(items[index]);
+  const step = direction === 'up' ? 1 : -1;
+  for (let i = index + step; i >= 0 && i < items.length; i += step) {
+    const candidate = footprints(items[i]);
+    if (selected.some(a => candidate.some(b => overlaps(a, b)))) return i;
+  }
+  return -1;
+}
+
+export function moveFurnitureLayer(items: FurniturePlacement[], id: string, direction: 'up' | 'down') {
+  const target = adjacentLayerIndex(items, id, direction);
+  if (target < 0) return items;
+  const next = items.slice();
+  const [item] = next.splice(items.findIndex(entry => entry.id === id), 1);
+  next.splice(target, 0, item);
+  return next;
+}
+
 export function hitFurniture(items: readonly FurniturePlacement[], point: Point) {
   'worklet';
   for (let index = items.length - 1; index >= 0; index--) {
@@ -38,10 +120,9 @@ export function hitFurniture(items: readonly FurniturePlacement[], point: Point)
     const x = localX / item.width + 0.5;
     const y = localY / item.depth + 0.5;
     if (x < 0 || x > 1 || y < 0 || y > 1) continue;
-    if (item.catalog_id === 'cornerSofa' && x < 130 / 200 && y > 80 / 145) continue;
-    if (item.catalog_id === 'cornerTable' && x < 100 / 160 && y > 60 / 125) continue;
-    if (['roundRug', 'bin', 'stoolWood', 'sideTableWood', 'beanBag'].includes(item.catalog_id) &&
-        Math.hypot(x - 0.5, y - 0.5) > 0.5) continue;
+    const cut = cornerCutout(item);
+    if (cut && x < cut.x && y > cut.y) continue;
+    if (isRound(item) && Math.hypot(x - 0.5, y - 0.5) > 0.5) continue;
     return item;
   }
   return null;

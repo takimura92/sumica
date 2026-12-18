@@ -185,14 +185,6 @@ export const furnitureCatalog = {
 
 export type CatalogId = keyof typeof furnitureCatalog;
 
-export function orderFurnitureLayers(items: FurniturePlacement[]) {
-  return items.slice().sort((a, b) => Number(isRug(b.catalog_id)) - Number(isRug(a.catalog_id)));
-}
-
-export function isRug(id: CatalogId) {
-  return id === 'roundRug' || id === 'rugBeige';
-}
-
 export type FurniturePlacement = {
   id: string;
   catalog_id: CatalogId;
