@@ -79,7 +79,6 @@ export function Footer({ path }: { path: string }) {
   const position = useSharedValue(index);
   const reduced = useReducedMotion();
   const didDrag = useSharedValue(false);
-  const dragging = useSharedValue(false);
   useEffect(() => {
     position.set(settle(index, reduced));
   }, [index, position, reduced]);
@@ -101,7 +100,6 @@ export function Footer({ path }: { path: string }) {
     },
     onActivate: ({ x }) => {
       'worklet';
-      dragging.set(true);
       didDrag.set(true);
       position.set(lensPosition(x, width));
     },
@@ -111,7 +109,6 @@ export function Footer({ path }: { path: string }) {
     },
     onDeactivate: ({ canceled, x }) => {
       'worklet';
-      dragging.set(false);
       const target = canceled ? index : Math.round(lensPosition(x, width));
       position.set(settle(target, reduced));
       if (!canceled) scheduleOnRN(openTab, target);
@@ -133,10 +130,16 @@ export function Footer({ path }: { path: string }) {
               const selected = index === i;
               return (
                 <Pressable key={href} accessibilityRole="tab" accessibilityState={{ selected }}
-                  onPressIn={() => { if (!dragging.get()) didDrag.set(false); }}
-                  onPress={() => {
-                    // Some web browsers also emit a click after the pointer is released.
-                    if (!didDrag.get()) openTab(i);
+                  onPress={({ nativeEvent }) => {
+                    // A virtual click has no touch sequence and a web click count of zero.
+                    const pointerPress = 'detail' in nativeEvent
+                      ? Number(nativeEvent.detail) > 0
+                      : 'touches' in nativeEvent;
+                    if (pointerPress && didDrag.get()) {
+                      didDrag.set(false);
+                      return;
+                    }
+                    openTab(i);
                   }}
                   className="relative z-10 min-h-16 flex-1 items-center justify-center gap-1 py-2 active:opacity-75">
                   <MagnifiedIcon position={position} index={i}>

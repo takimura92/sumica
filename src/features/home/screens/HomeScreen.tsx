@@ -161,7 +161,7 @@ export function HomeScreen() {
               </View>
               {measured && (
                 <Text className="text-xs text-text-secondary">
-                  室内記録 {measured.getMonth() + 1}月{measured.getDate()}日
+                  室内記録 {measured.getFullYear() !== new Date().getFullYear() && measured.getFullYear() + '年'}{measured.getMonth() + 1}月{measured.getDate()}日
                 </Text>
               )}
             </View>
