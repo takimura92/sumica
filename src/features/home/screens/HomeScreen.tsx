@@ -129,7 +129,7 @@ export function HomeScreen() {
   const coveredWarnings = placements.filter(item =>
     visibleWarnings.has(item.id) && hitFurniture(placements, item)?.id !== item.id);
   for (const item of coveredWarnings) visibleWarnings.delete(item.id);
-  const warningLinks = viewMode === '3d' ? placements.filter(item => latest?.warningIds.has(item.id)) : coveredWarnings;
+  const furnitureLinks = viewMode === '3d' ? placements : coveredWarnings;
   const openFurniture = targetIds && ((furnitureId: string) => {
     const targetId = targetIds.get(furnitureId);
     router.navigate(targetId
@@ -227,16 +227,20 @@ export function HomeScreen() {
                         onFurniturePress={openFurniture}
                       />
                     )}
-                    {warningLinks.map(item => (
-                      <Pressable key={item.id} accessibilityRole="button" disabled={!openFurniture}
-                        accessibilityLabel={item.name + 'を優先して掃除、記録を開く'}
-                        className="min-h-11 flex-row items-center gap-2 px-2"
-                        onPress={() => openFurniture?.(item.id)}>
-                        <CircleAlert size={20} color={String(danger)} />
-                        <Text className="flex-1 font-semibold text-text-primary">{item.name}</Text>
-                        <Text className="font-semibold text-primary-dark">記録</Text>
-                      </Pressable>
-                    ))}
+                    {furnitureLinks.map(item => {
+                      const needsCleaning = latest?.warningIds.has(item.id);
+                      return (
+                        <Pressable key={item.id} accessibilityRole="button" disabled={!openFurniture}
+                          accessibilityState={{ disabled: !openFurniture }}
+                          accessibilityLabel={`${item.name}の清掃を記録${needsCleaning ? '、優先して掃除' : ''}`}
+                          className="min-h-11 flex-row items-center gap-2 rounded-lg px-2 active:bg-primary-light"
+                          onPress={() => openFurniture?.(item.id)}>
+                          {needsCleaning && <CircleAlert size={20} color={String(danger)} />}
+                          <Text className="flex-1 font-semibold text-text-primary">{item.name}</Text>
+                          <Text className={openFurniture ? 'font-semibold text-primary-dark' : 'font-semibold text-text-disabled'}>記録</Text>
+                        </Pressable>
+                      );
+                    })}
                   </View>
                 ) : room === undefined ? (viewMode === '3d' ? <RoomLoading3D /> : <RoomLoading2D />) : (
                   <Text className="px-4 py-3 text-center text-sm text-text-primary">
