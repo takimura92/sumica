@@ -6,6 +6,7 @@ import { PrimaryButton } from '../../../components/PrimaryButton';
 import { ScreenLayout } from '../../../components/ScreenLayout';
 import { ScreenLink } from '../../../components/ScreenLink';
 import { isBed } from '../bed-targets';
+import { isLayoutlessRoomType } from '../../rooms/room-types';
 import type { CleaningTarget } from '../cleaning-targets';
 import { BedActions } from '../components/BedActions';
 import { CleaningTargetsContent } from '../components/CleaningTargetsContent';
@@ -25,8 +26,10 @@ function MaintenanceForm({ target, draft, onChangeDraft, onSave }: {
 }) {
   const existing = target.today_logs[0];
   const bed = isBed(target);
-  const showActivity = !bed || (!!existing && existing.activity_type !== 'cleaning');
-  const activity = bed && !existing ? 'cleaning' : draft?.activity ?? existing?.activity_type ?? target.default_activity_type;
+  const wetPlace = target.target_type === 'place' && !target.furniture_id && isLayoutlessRoomType(target.rooms.room_type);
+  const showActivity = !wetPlace && (!bed || (!!existing && existing.activity_type !== 'cleaning'));
+  const activity = wetPlace ? existing?.activity_type ?? 'cleaning'
+    : bed && !existing ? 'cleaning' : draft?.activity ?? existing?.activity_type ?? target.default_activity_type;
   const note = draft?.note ?? existing?.note ?? '';
   const { state, save } = useRecordMaintenance(target.id, existing);
   const isSaving = state.status === 'saving';

@@ -10,7 +10,7 @@ export type CleaningTarget = {
   target_type: 'furniture' | 'individual' | 'place';
   name: string;
   default_activity_type: ActivityType;
-  rooms: { id: string; name: string };
+  rooms: { id: string; name: string; room_type: string };
   maintenance_logs: MaintenanceEntry[];
   today_logs: MaintenanceEntry[];
 };
@@ -39,7 +39,7 @@ export async function fetchCleaningTargets(signal: AbortSignal, targetId?: strin
   const targets: CleaningTarget[] = [];
   for (let offset = 0; ; offset += PAGE_SIZE) {
     let query = client.from('cleaning_targets')
-      .select('id,room_id,furniture_id,target_type,name,default_activity_type,furniture(furniture_catalog(furniture_type)),rooms!inner(id,name),maintenance_logs(id,performed_at,activity_type,note),today_logs:maintenance_logs(id,performed_at,activity_type,note)')
+      .select('id,room_id,furniture_id,target_type,name,default_activity_type,furniture(furniture_catalog(furniture_type)),rooms!inner(id,name,room_type),maintenance_logs(id,performed_at,activity_type,note),today_logs:maintenance_logs(id,performed_at,activity_type,note)')
       .eq('is_active', true)
       .is('rooms.deleted_at', null)
       .gte('today_logs.performed_at', start)

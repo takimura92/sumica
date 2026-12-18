@@ -1,9 +1,11 @@
 import { supabase } from '../../lib/supabase';
 import { furnitureCatalog, type CatalogId, type FurniturePlacement } from './layout/furniture-catalog';
 import { furniturePayload, inStackOrder } from './layout/furniture-order';
+import { isLayoutlessRoomType } from './room-types';
 import type { RoomOpening, RoomPoint } from './layout/room-outline';
+import type { TemplateRoomRequest } from './template-room-request';
 
-export type RoomSummary = { id: string; name: string; room_type: string };
+export type RoomSummary = { id: string; name: string; room_type: string; layout_enabled: boolean };
 export type RoomLayout = RoomSummary & {
   updated_at: string;
   shape_vertices: RoomPoint[] | null;
@@ -26,7 +28,7 @@ function roomClient() {
 }
 
 export async function listRooms(signal?: AbortSignal): Promise<RoomSummary[]> {
-  const query = roomClient().from('rooms').select('id,name,room_type').is('deleted_at', null).order('name').order('id');
+  const query = roomClient().from('rooms').select('id,name,room_type,layout_enabled').is('deleted_at', null).order('name').order('id');
   const { data, error } = await (signal ? query.abortSignal(signal) : query);
   if (error) throw error;
   return data;
@@ -42,7 +44,7 @@ export async function listActiveFurnitureCatalogIds(): Promise<CatalogId[]> {
 
 export async function loadRoom(id: string): Promise<RoomLayout> {
   const { data, error } = await roomClient().from('rooms')
-    .select('id,name,room_type,updated_at,shape_vertices,floor_material,furniture_configured_at,room_structures(id,structure_type,x,y,width,depth,rotation),furniture(id,name,color,stack_order,x,y,width,depth,rotation,furniture_catalog(furniture_type))')
+    .select('id,name,room_type,layout_enabled,updated_at,shape_vertices,floor_material,furniture_configured_at,room_structures(id,structure_type,x,y,width,depth,rotation),furniture(id,name,color,stack_order,x,y,width,depth,rotation,furniture_catalog(furniture_type))')
     .is('furniture.deleted_at', null)
     .order('created_at', { referencedTable: 'furniture' }).order('id', { referencedTable: 'furniture' })
     .eq('id', id).is('deleted_at', null).single();
@@ -89,23 +91,32 @@ async function roomName(room: RoomLayout | undefined, roomType: string) {
   return name;
 }
 
-export async function createTemplateRoom(requestId: string, roomType: string, vertices: RoomPoint[] | null,
-  openings: RoomOpening[], floorMaterial: string | null, furniture: FurniturePlacement[], additionIds: string[]): Promise<string> {
-  const name = await roomName(undefined, roomType);
-  const { data, error } = await roomClient().rpc('create_template_room', {
-    p_request_id: requestId,
-    p_name: name,
-    p_room_type: roomType,
-    p_vertices: vertices,
-    p_openings: openings,
-    p_floor_material: floorMaterial,
-    p_items: vertices ? furniturePayload(furniture, additionIds, new Set()) : [],
+export async function prepareTemplateRoomRequest(request: Omit<TemplateRoomRequest, 'name'>): Promise<TemplateRoomRequest> {
+  return { ...request, name: await roomName(undefined, request.roomType) };
+}
+
+export async function createTemplateRoom(request: TemplateRoomRequest): Promise<string> {
+  const { data, error } = await roomClient().rpc('create_template_room_for_owner', {
+    p_expected_owner: request.ownerId,
+    p_request_id: request.requestId,
+    p_name: request.name,
+    p_room_type: request.roomType,
+    p_vertices: request.vertices,
+    p_openings: request.openings,
+    p_floor_material: request.floorMaterial,
+    p_items: request.vertices ? furniturePayload(request.furniture, request.additionIds, new Set()) : [],
   });
   if (error || typeof data !== 'string') throw error ?? new Error('Template room save returned no ID');
   return data;
 }
 
 export async function saveRoom(room: RoomLayout | undefined, roomType: string, vertices: RoomPoint[] | null, openings: RoomOpening[], floorMaterial: string | null): Promise<string> {
+  const preserveExistingLayout = room?.room_type === roomType && room.shape_vertices !== null;
+  if (isLayoutlessRoomType(roomType) && !preserveExistingLayout) {
+    if (room?.existingFurniture.length || room?.room_structures.length) throw new Error('Room layout contains items');
+    vertices = null;
+    openings = [];
+  }
   const name = await roomName(room, roomType);
   const { data, error } = await roomClient().rpc('save_room_layout', {
     p_room_id: room?.id ?? null,

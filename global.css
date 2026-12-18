@@ -17,8 +17,8 @@
   --color-primary: #70B878;
   --color-primary-light: #EAF3E7;
   --color-primary-dark: #356B40;
-  --color-button-primary: #4F9B5C;
-  --color-button-primary-pressed: #41844D;
+  --color-button-primary: #41844D;
+  --color-button-primary-pressed: #356B40;
   --color-button-disabled: #E4E8E9;
   --color-text-on-primary: #FFFFFF;
   --color-background: #F7F9FA;
@@ -28,6 +28,7 @@
   --color-text-disabled: #A1A8B0;
   --color-border: #E4E8E9;
   --color-danger: #D96E66;
+  --color-danger-dark: #B13C38;
   --color-danger-light: #F8ECE9;
   --color-unknown: #A1A8B0;
 }

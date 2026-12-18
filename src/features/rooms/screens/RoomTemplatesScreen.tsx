@@ -8,7 +8,7 @@ import { ROOM_TEMPLATES, templateFurniture, templateOpenings, templateVertices }
 export function RoomTemplatesScreen() {
   return (
     <ScreenLayout title="似ている部屋から作成" align="top" compact>
-      <Text className="text-base text-text-secondary">自分の部屋に近いレイアウトを選んで、かんたんに登録しましょう</Text>
+      <Text className="text-base text-text-primary">自分の部屋に近いレイアウトを選んで、かんたんに登録しましょう</Text>
       <View className="flex-row flex-wrap justify-between gap-y-3">
         {ROOM_TEMPLATES.map((template, index) => (
           <Pressable key={template.id} accessibilityRole="button" accessibilityLabel={`候補${index + 1}の部屋を選ぶ`}

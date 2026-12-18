@@ -350,7 +350,7 @@ export function FurnitureLayoutEditor({ roomId, vertices, openings, room, initia
       </View>
       {!!saveError && <Text accessibilityRole="alert" className="rounded-xl bg-danger-light p-3 text-text-primary">{saveError}</Text>}
       {(room || onSaveDraft) && <PrimaryButton label={onSaveDraft ? '配置を反映' : '配置を保存'} busy={isSaving} disabled={isCatalogLoading} onPress={() => void savePlacement()} />}
-      {onCancelDraft ? <EditorButton label="編集をやめる" onPress={onCancelDraft} /> : <ScreenLink
+      {onCancelDraft ? <EditorButton label="編集をやめる" disabled={isSaving} onPress={() => { if (!saving.current) onCancelDraft(); }} /> : <ScreenLink
         href={roomId === 'demo' ? '/' : { pathname: '/rooms/[roomId]', params: { roomId } }}
         label={roomId === 'demo' ? 'ホームへ戻る' : '部屋詳細へ戻る'}
         dismissTo

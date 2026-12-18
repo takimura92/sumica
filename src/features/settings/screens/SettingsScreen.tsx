@@ -36,6 +36,7 @@ const sections = [
 
 export function SettingsScreen() {
   const insets = useSafeAreaInsets();
+  const danger = useCSSVariable('--color-danger-dark');
   const iconColor = useCSSVariable('--color-text-secondary');
 
   return (
@@ -45,7 +46,7 @@ export function SettingsScreen() {
     >
       <ScrollView className="flex-1">
         <View className="mx-auto w-full max-w-lg gap-6 px-4 pb-8 pt-8">
-          <Text accessibilityRole="header" className="px-1 text-3xl font-bold text-text-primary">
+          <Text accessibilityRole="header" className="px-1 text-2xl font-bold text-text-primary">
             設定
           </Text>
 
@@ -68,9 +69,9 @@ export function SettingsScreen() {
                             ? 'min-h-14 flex-row items-center gap-3 px-4 py-2 active:bg-danger-light'
                             : 'min-h-14 flex-row items-center gap-3 px-4 py-2 active:bg-primary-light'}
                         >
-                          <Icon color={iconColor} size={20} />
-                          <Text className="flex-1 text-base text-text-primary">{label}</Text>
-                          <ChevronRight color={iconColor} size={15} />
+                          <Icon color={isSignOut ? danger : iconColor} size={20} />
+                          <Text className={isSignOut ? 'flex-1 text-sm font-medium text-danger-dark' : 'flex-1 text-sm text-text-primary'}>{label}</Text>
+                          <ChevronRight color={isSignOut ? danger : iconColor} size={15} />
                         </Pressable>
                       </Link>
                     </View>
