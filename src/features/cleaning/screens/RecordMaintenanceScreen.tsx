@@ -1,11 +1,13 @@
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
 
 import { PrimaryButton } from '../../../components/PrimaryButton';
 import { ScreenLayout } from '../../../components/ScreenLayout';
 import { ScreenLink } from '../../../components/ScreenLink';
+import { isBed } from '../bed-targets';
 import type { CleaningTarget } from '../cleaning-targets';
+import { BedActions } from '../components/BedActions';
 import { CleaningTargetsContent } from '../components/CleaningTargetsContent';
 import { MaintenanceHistoryCalendar } from '../components/MaintenanceHistoryCalendar';
 import { ACTIVITY_LABELS, MAINTENANCE_NOTE_MAX_LENGTH, type ActivityType } from '../maintenance-logs';
@@ -22,7 +24,9 @@ function MaintenanceForm({ target, draft, onChangeDraft, onSave }: {
   onSave: (savedDraft?: MaintenanceDraft) => void;
 }) {
   const existing = target.today_logs[0];
-  const activity = draft?.activity ?? existing?.activity_type ?? target.default_activity_type;
+  const bed = isBed(target);
+  const showActivity = !bed || (!!existing && existing.activity_type !== 'cleaning');
+  const activity = bed && !existing ? 'cleaning' : draft?.activity ?? existing?.activity_type ?? target.default_activity_type;
   const note = draft?.note ?? existing?.note ?? '';
   const { state, save } = useRecordMaintenance(target.id, existing);
   const isSaving = state.status === 'saving';
@@ -36,6 +40,7 @@ function MaintenanceForm({ target, draft, onChangeDraft, onSave }: {
       <View className="gap-3 rounded-2xl border border-border bg-surface p-4">
         <Text className="text-sm text-text-secondary">{target.rooms.name}</Text>
         <Text accessibilityRole="header" className="text-lg font-bold text-text-primary">{target.name}</Text>
+        {bed && <BedActions bed={target} />}
         {state.status === 'saved' ? (
           <>
             <Text accessibilityLiveRegion="polite" className="text-text-primary">
@@ -44,8 +49,8 @@ function MaintenanceForm({ target, draft, onChangeDraft, onSave }: {
           </>
         ) : (
           <>
-            <Text className="font-semibold text-text-primary">作業の種類</Text>
-            <View className="flex-row flex-wrap gap-2">
+            {showActivity && <Text className="font-semibold text-text-primary">作業の種類</Text>}
+            {showActivity && <View className="flex-row flex-wrap gap-2">
               {ACTIVITIES.map(value => (
                 <Pressable
                   key={value}
@@ -60,7 +65,7 @@ function MaintenanceForm({ target, draft, onChangeDraft, onSave }: {
                   <Text className="font-semibold text-text-primary">{ACTIVITY_LABELS[value]}</Text>
                 </Pressable>
               ))}
-            </View>
+            </View>}
             <Text className="font-semibold text-text-primary">メモ（任意・{MAINTENANCE_NOTE_MAX_LENGTH}字まで）</Text>
             <TextInput
               accessibilityLabel={`メモ（任意・${MAINTENANCE_NOTE_MAX_LENGTH}字まで）`}
@@ -82,7 +87,7 @@ function MaintenanceForm({ target, draft, onChangeDraft, onSave }: {
               </Text>
             )}
             <PrimaryButton
-              label={existing ? '変更を保存' : '記録'}
+              label={existing ? '変更を保存' : bed ? 'ベッドを記録する' : '記録'}
               compact
               disabled={isSaving || state.status === 'conflict'
                 || (!!existing && activity === existing.activity_type && note === (existing.note ?? ''))}
@@ -98,7 +103,7 @@ function MaintenanceForm({ target, draft, onChangeDraft, onSave }: {
   );
 }
 
-function TargetMaintenanceForm({ targetId }: { targetId: string }) {
+function TargetMaintenanceForm({ targetId, activity }: { targetId: string; activity?: ActivityType }) {
   const [draft, setDraft] = useState<MaintenanceDraft>();
 
   return (
@@ -106,7 +111,7 @@ function TargetMaintenanceForm({ targetId }: { targetId: string }) {
       {([target]) => (
         <MaintenanceForm
           target={target}
-          draft={draft}
+          draft={draft ?? (!target.today_logs.length && activity ? { activity } : undefined)}
           onChangeDraft={change => setDraft(current => ({ ...current, ...change }))}
           onSave={savedDraft => setDraft(current => current === savedDraft ? undefined : current)}
         />
@@ -116,17 +121,25 @@ function TargetMaintenanceForm({ targetId }: { targetId: string }) {
 }
 
 export function RecordMaintenanceScreen() {
-  const { targetId, from } = useLocalSearchParams<{ targetId: string; from?: string }>();
+  const { targetId, from, roomId, activity } = useLocalSearchParams<{
+    targetId: string; from?: string; roomId?: string; activity?: string;
+  }>();
   const fromList = from === 'list';
 
   return (
     <ScreenLayout title="掃除・洗濯記録" align="top" compact keyboardShouldPersistTaps="handled">
-      <TargetMaintenanceForm key={targetId} targetId={targetId} />
-      <ScreenLink
+      <TargetMaintenanceForm key={targetId} targetId={targetId} activity={ACTIVITIES.find(value => value === activity)} />
+      {from === 'bed' && router.canGoBack() ? (
+        <Pressable accessibilityRole="button" className="min-h-12 justify-center" onPress={() => router.back()}>
+          <Text className="text-center font-semibold text-primary-dark">戻る</Text>
+        </Pressable>
+      ) : from === 'priorities' && roomId ? (
+        <ScreenLink href={{ pathname: '/risk-assessment/priorities', params: { roomId } }} label="掃除の優先順位へ戻る" dismissTo />
+      ) : <ScreenLink
         href={from === 'home' ? '/' : fromList ? '/cleaning' : { pathname: '/cleaning/[targetId]', params: { targetId } }}
         label={from === 'home' ? 'ホームへ戻る' : fromList ? '掃除一覧へ戻る' : '清掃対象詳細へ戻る'}
         dismissTo
-      />
+      />}
     </ScreenLayout>
   );
 }

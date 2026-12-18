@@ -1,3 +1,4 @@
+import CircleAlert from 'lucide-react-native/icons/circle-alert';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { Platform, Pressable, View, type DimensionValue } from 'react-native';
 import Animated, { cancelAnimation, Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -66,7 +67,8 @@ function WallHandle({ index, x, y, vertical, selected, onBegin, onMove, onFinish
   );
 }
 
-export function RoomOutlinePreview({ floorMaterial, vertices, openings = [], furniture = [], selectedWall = -1, drag, onWallPress, onOpeningPress, onOpeningDrop, onFurniturePress, thumbnail = false, frameless = false }: {
+export function RoomOutlinePreview({ floorMaterial, vertices, openings = [], furniture = [], warningIds, selectedWall = -1, drag, onWallPress, onOpeningPress, onOpeningDrop, onFurniturePress, thumbnail = false, frameless = false }: {
+  warningIds?: ReadonlySet<string>;
   floorMaterial?: string | null;
   vertices: RoomPoint[];
   openings?: RoomOpening[];
@@ -81,6 +83,7 @@ export function RoomOutlinePreview({ floorMaterial, vertices, openings = [], fur
   frameless?: boolean;
 }) {
   const [width, setWidth] = useState(0);
+  const danger = useCSSVariable('--color-danger');
   const [surface, windowColor, doorColor, threshold] = useCSSVariable(['--color-surface', '--color-primary-dark', '--color-text-primary', '--color-border']);
   const [dragging, setDragging] = useState(false);
   const [openingDraft, setOpeningDraft] = useState<{ index: number; point: RoomPoint } | null>(null);
@@ -212,7 +215,7 @@ export function RoomOutlinePreview({ floorMaterial, vertices, openings = [], fur
               };
               const preview = <FurniturePreview item={item} resizeMode="stretch" />;
               return onFurniturePress ? (
-                <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={`${item.name}の清掃を記録`}
+                <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={`${item.name}の清掃を記録${warningIds?.has(item.id) ? '、優先して掃除' : ''}`}
                   className="absolute active:opacity-75" style={position}
                   onPress={() => onFurniturePress(item.id)}>
                   {preview}
@@ -242,6 +245,14 @@ export function RoomOutlinePreview({ floorMaterial, vertices, openings = [], fur
                 }}
               />
             )}
+            {warningIds && furniture.filter(item => warningIds.has(item.id)).map(item => (
+              <Pressable key={'alert-' + item.id} accessible={false} focusable={false} tabIndex={-1}
+                disabled={!onFurniturePress} onPress={() => onFurniturePress?.(item.id)}
+                className="absolute -ml-2.5 -mt-2.5 rounded-full bg-surface"
+                style={{ left: xPosition(item.x), top: yPosition(item.y) }}>
+                <CircleAlert size={20} color={String(danger)} />
+              </Pressable>
+            ))}
           </View>
         )}
         {drag && width > 0 && roomWalls(vertices).map(({ start, end }, index) => (

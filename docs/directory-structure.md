@@ -11,7 +11,7 @@ src/
 │   ├── rooms/               # 部屋登録、テンプレート、部屋詳細、家具配置
 │   ├── cleaning/            # 清掃対象詳細、掃除・洗濯記録、清掃履歴
 │   ├── environment/         # 環境情報入力
-│   ├── risk-assessment/     # リスク評価詳細、掃除優先順位
+│   ├── risk-assessment/     # 掃除優先順位
 │   └── settings/            # アカウント設定、通知設定
 ├── components/              # 複数機能で使用する画面レイアウト・リンク
 └── features/
@@ -53,7 +53,7 @@ metro.config.js              # MetroとUniwindの設定
 | 清掃対象詳細、掃除・洗濯記録 | `/cleaning/:targetId`、`/cleaning/:targetId/record` |
 | 清掃履歴 | `/cleaning/history`。対象から開く場合は `targetId` を渡す |
 | 環境情報入力 | `/environment/input` |
-| リスク評価詳細、掃除優先順位 | `/risk-assessment`、`/risk-assessment/priorities` |
+| 掃除優先順位 | `/risk-assessment/priorities` |
 | アカウント設定、通知設定、ログアウト | `/settings/account`、`/settings/notifications`、`/settings/signout` |
 
 各機能画面には準備中の表示を置いている。セッションの復元後、未ログイン時はログイン・新規登録、ログイン済みの場合はホームなどのログイン必須画面を利用できる。ログアウトは設定から行う。部屋詳細と清掃対象詳細への一覧からの導線は、実データのIDを取得できる段階で接続する。

@@ -1,7 +1,5 @@
-import { PendingScreen } from '../../../components/PendingScreen';
+import { AssessmentView } from '../AssessmentView';
 
 export function CleaningPrioritiesScreen() {
-  return (
-    <PendingScreen title="掃除優先順位" backTo="/risk-assessment" backLabel="リスク評価詳細へ戻る" />
-  );
+  return <AssessmentView mode="priorities" />;
 }

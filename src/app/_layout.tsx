@@ -39,7 +39,6 @@ function RootNavigator() {
             <Stack.Screen name="cleaning/[targetId]/index" />
             <Stack.Screen name="cleaning/[targetId]/record" />
             <Stack.Screen name="environment/input" />
-            <Stack.Screen name="risk-assessment/index" />
             <Stack.Screen name="risk-assessment/priorities" />
             <Stack.Screen name="rooms/new" />
             <Stack.Screen name="rooms/templates" />
