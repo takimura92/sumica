@@ -5,9 +5,9 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
 
 import { PrimaryButton } from '../../../components/PrimaryButton';
-import { createRecoveryClient, supabase } from '../../../lib/supabase';
+import { createRecoveryClient } from '../../../lib/supabase';
 import { useAuth } from '../AuthProvider';
-import { isRecoverySessionMissing, isValidEmail, MIN_PASSWORD_LENGTH, passwordUpdateErrorMessage, shouldSignOutAfterRecovery } from '../auth-validation';
+import { isRecoverySessionMissing, isValidEmail, MIN_PASSWORD_LENGTH, passwordUpdateErrorMessage } from '../auth-validation';
 import { AuthScreenLayout } from '../components/AuthScreenLayout';
 import { AuthTextInput } from '../components/AuthTextInput';
 
@@ -19,12 +19,11 @@ export function ResetPasswordScreen() {
 }
 
 function ResetPasswordForm() {
-  const { runAuthAction, isSubmitting, recoveryLink, recoveryRevision, isCurrentRecovery, clearRecoveryLink, session } = useAuth();
+  const { runAuthAction, isSubmitting, recoveryLink, recoveryRevision, clearRecoveryLink, session } = useAuth();
   const client = useRef<ReturnType<typeof createRecoveryClient>>(null);
   const linkVerification = useRef<Promise<Session> | null>(null);
   const [step, setStep] = useState<Step>(recoveryLink ? 'checking' : 'email');
   const errorId = useId();
-  const [recoveredUserId, setRecoveredUserId] = useState<string | null>(null);
   const [email, setEmail] = useState('');
   const [emailTouched, setEmailTouched] = useState(false);
   const [exiting, setExiting] = useState(false);
@@ -63,7 +62,6 @@ function ResetPasswordForm() {
 
     void linkVerification.current.then(verifiedSession => {
       if (!active) return;
-      setRecoveredUserId(verifiedSession.user.id);
       setEmail(verifiedSession.user.email ?? '');
       setStep('password');
     }).catch(error => {
@@ -83,29 +81,8 @@ function ResetPasswordForm() {
 
   function exitRecovery() {
     if (!recoveryLink) return;
-    void runAuthAction(async () => {
-      try {
-        if (shouldSignOutAfterRecovery(step === 'done', recoveredUserId, session?.user.id) && supabase) {
-          const current = await supabase.auth.getSession();
-          if (current.error) throw current.error;
-          if (!isCurrentRecovery(recoveryRevision)) return;
-          // A different account may have signed in while the recovery form was open.
-          if (current.data.session?.user.id === recoveredUserId) {
-            try {
-              const { error: signOutError } = await supabase.auth.signOut({ scope: 'local' });
-              if (signOutError) throw signOutError;
-            } catch (error) {
-              // Supabase can remove the local session even if remote revocation fails.
-              const local = await supabase.auth.getSession();
-              if (local.error || local.data.session?.user.id === recoveredUserId) throw error;
-            }
-          }
-        }
-        if (clearRecoveryLink(recoveryRevision)) setExiting(true);
-      } catch {
-        setError('ログイン画面に戻れませんでした。もう一度お試しください。');
-      }
-    });
+    // The recovery client has no authority over a normal session in this or another tab.
+    if (clearRecoveryLink(recoveryRevision)) setExiting(true);
   }
 
   function sendCode() {
@@ -152,7 +129,6 @@ function ResetPasswordForm() {
             : '確認コードが正しくないか、有効期限が切れています。');
           return;
         }
-        setRecoveredUserId(data.session.user.id);
         setCode('');
         setStep('password');
       } catch {
@@ -173,7 +149,6 @@ function ResetPasswordForm() {
         if (updateError) {
           if (isRecoverySessionMissing(updateError)) {
             client.current = null;
-            setRecoveredUserId(null);
             setStep('email');
             setPassword('');
             setConfirmation('');
@@ -199,7 +174,6 @@ function ResetPasswordForm() {
 
   function restart() {
     client.current = null;
-    setRecoveredUserId(null);
     setCode('');
     setPassword('');
     setConfirmation('');
@@ -208,7 +182,7 @@ function ResetPasswordForm() {
   }
 
   return (
-    <AuthScreenLayout title="パスワード再設定" alternateHref="/signin" alternateLabel={session && !shouldSignOutAfterRecovery(step === 'done', recoveredUserId, session.user.id) ? '元の画面へ戻る' : 'ログインへ'}
+    <AuthScreenLayout title="パスワード再設定" alternateHref="/signin" alternateLabel={session ? '元の画面へ戻る' : 'ログインへ'}
       onAlternatePress={recoveryLink ? exitRecovery : undefined} alternateDisabled={step === 'checking'}>
       <View className="gap-4">
         {step === 'checking' && <Text accessibilityLiveRegion="polite" className="text-sm text-text-secondary">再設定リンクを確認しています…</Text>}
@@ -275,7 +249,7 @@ function ResetPasswordForm() {
           </>
         )}
         {step === 'password' && <PrimaryButton label="パスワードを変更" disabled={password.length < MIN_PASSWORD_LENGTH || password !== confirmation} busy={isSubmitting} onPress={changePassword} />}
-        {step === 'done' && <Text accessibilityLiveRegion="polite" className="text-base text-text-primary">パスワードを変更しました。{session && session.user.id !== recoveredUserId ? '' : '新しいパスワードでログインしてください。'}</Text>}
+        {step === 'done' && <Text accessibilityLiveRegion="polite" className="text-base text-text-primary">パスワードを変更しました。{session ? '' : '新しいパスワードでログインしてください。'}</Text>}
       </View>
     </AuthScreenLayout>
   );

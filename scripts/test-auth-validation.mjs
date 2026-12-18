@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { isRecoverySessionMissing, isValidEmail, MIN_PASSWORD_LENGTH, parseRecoveryLink, passwordUpdateErrorMessage, shouldSignOutAfterRecovery } from '../src/features/auth/auth-validation.ts';
+import { isLegacyConfirmationCallback, isRecoverySessionMissing, isValidEmail, MIN_PASSWORD_LENGTH, parseRecoveryLink, passwordUpdateErrorMessage } from '../src/features/auth/auth-validation.ts';
 
 test('メールアドレスの形式を判定する', () => {
   for (const email of ['user@example.com', ' user+tag@sub.example.jp ', 'a.b@example.com', 'user@例え.jp', 'user@xn--r8jz45g.jp']) {
@@ -39,10 +39,17 @@ test('セッション消失エラーはコードのないAuthSessionMissingError
   assert.equal(isRecoverySessionMissing({ code: 'same_password' }), false);
 });
 
-test('通常セッションは再設定完了かつ同じアカウントの場合だけ終了する', () => {
-  assert.equal(shouldSignOutAfterRecovery(true, 'a', 'a'), true);
-  assert.equal(shouldSignOutAfterRecovery(false, 'a', 'a'), false);
-  assert.equal(shouldSignOutAfterRecovery(true, 'a', 'b'), false);
-  assert.equal(shouldSignOutAfterRecovery(true, null, 'a'), false);
-  assert.equal(shouldSignOutAfterRecovery(true, 'a', undefined), false);
+test('旧登録確認のURLのみ通常セッションの自動取り込みを許可する', () => {
+  const base = 'https://sumica.example/';
+  const params = { access_token: 'a', refresh_token: 'r' };
+  for (const type of ['signup', 'email']) {
+    assert.equal(isLegacyConfirmationCallback(new URL(base + '#type=' + type), { ...params, type }), true);
+  }
+  assert.equal(isLegacyConfirmationCallback(new URL(base + '#type=signup&access_token=a&refresh_token=r')), true);
+  assert.equal(isLegacyConfirmationCallback(new URL(base + '#type=recovery&access_token=a&refresh_token=r')), false);
+  assert.equal(isLegacyConfirmationCallback(new URL(base + '#type=recovery'), { ...params, type: 'recovery' }), false);
+  assert.equal(isLegacyConfirmationCallback(new URL(base + '?type=recovery#type=signup'), { ...params, type: 'signup' }), false);
+  assert.equal(isLegacyConfirmationCallback(new URL(base + '#type=signup'), { type: 'signup', access_token: 'a' }), false);
+  assert.equal(isLegacyConfirmationCallback(new URL(base + '#type=signup'), { ...params, type: 'signup', error_code: 'otp_expired' }), false);
+  assert.equal(isLegacyConfirmationCallback(new URL('sumica://#type=signup'), { ...params, type: 'signup' }), false);
 });

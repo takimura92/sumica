@@ -1,7 +1,8 @@
 import '../../global.css';
 
-import { Stack, usePathname } from 'expo-router';
+import { router, Stack, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { useEffect, useRef } from 'react';
 import { View } from 'react-native';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -10,14 +11,23 @@ import { Footer, footerTab } from '../components/Footer';
 import { LoadingSpinner } from '../components/LoadingSpinner';
 import { ScreenLayout } from '../components/ScreenLayout';
 import { AuthProvider, useAuth } from '../features/auth/AuthProvider';
+import { legacyConfirmation } from '../lib/supabase';
 
 function RootNavigator() {
   const { session, isLoading, recoveryLink } = useAuth();
   const insets = useSafeAreaInsets();
 
   const path = usePathname();
+  const confirmationHandled = useRef(false);
   const signedIn = !!session && !recoveryLink;
   const showFooter = signedIn && !!footerTab(path);
+
+  useEffect(() => {
+    if (isLoading || !legacyConfirmation || recoveryLink || confirmationHandled.current) return;
+    confirmationHandled.current = true;
+    // Replace the router state too, so an initial URL containing credentials cannot be restored.
+    router.replace(signedIn ? '/' : '/signin');
+  }, [isLoading, recoveryLink, signedIn]);
 
   if (isLoading) {
     return (

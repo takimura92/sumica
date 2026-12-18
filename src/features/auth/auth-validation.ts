@@ -38,8 +38,17 @@ export function isRecoverySessionMissing(error: { name?: string; code?: string }
     || error.code === 'session_not_found' || error.code === 'refresh_token_not_found' || error.code === 'bad_jwt';
 }
 
-export function shouldSignOutAfterRecovery(completed: boolean, recoveredUserId: string | null, signedInUserId?: string) {
-  return completed && recoveredUserId !== null && recoveredUserId === signedInUserId;
+// Only old registration confirmation callbacks may establish a normal session.
+export function isLegacyConfirmationCallback(url: URL, params: Record<string, string> = {
+  ...Object.fromEntries(url.searchParams),
+  ...Object.fromEntries(new URLSearchParams(url.hash.slice(1))),
+}): boolean {
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') return false;
+  const types = [...url.searchParams.getAll('type'), ...new URLSearchParams(url.hash.slice(1)).getAll('type')];
+  return types.length > 0 && types.every(type => type === 'signup' || type === 'email')
+    && (params.type === 'signup' || params.type === 'email')
+    && !!params.access_token && !!params.refresh_token
+    && !params.error && !params.error_code && !params.code;
 }
 
 export function passwordUpdateErrorMessage(code?: string) {

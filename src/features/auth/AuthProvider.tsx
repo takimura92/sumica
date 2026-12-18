@@ -22,7 +22,6 @@ const initialAuthState: AuthState = {
 type AuthContextValue = AuthState & {
   recoveryLink: RecoveryLink | null;
   recoveryRevision: number;
-  isCurrentRecovery: (revision: number) => boolean;
   clearRecoveryLink: (revision: number) => boolean;
   retrySession: () => void;
   isSubmitting: boolean;
@@ -44,10 +43,12 @@ export function AuthProvider({ children }: PropsWithChildren) {
 
   useEffect(() => {
     let active = true;
+    let receivedLiveUrl = false;
     function receive(url: string | null) {
-      if (!active || !url || lastRecoveryUrl.current === url) return;
+      if (!active || !url) return false;
+      if (lastRecoveryUrl.current === url) return true;
       const link = parseRecoveryLink(url);
-      if (!link) return;
+      if (!link) return false;
       lastRecoveryUrl.current = url;
       setRecoveryLink(link);
       setRecoveryRevision(++recoveryRevisionRef.current);
@@ -62,10 +63,18 @@ export function AuthProvider({ children }: PropsWithChildren) {
           window.history.replaceState(window.history.state, '', current.pathname + current.search);
         }
       }
+      return true;
     }
-    const subscription = Linking.addEventListener('url', ({ url }) => receive(url));
-    if (Platform.OS === 'web' && typeof window !== 'undefined') receive(window.location.href);
-    void Linking.getInitialURL().then(receive).catch(() => undefined).finally(() => {
+    const subscription = Linking.addEventListener('url', ({ url }) => {
+      receivedLiveUrl = true;
+      receive(url);
+    });
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      receivedLiveUrl = receive(window.location.href) || lastRecoveryUrl.current !== null;
+    }
+    void Linking.getInitialURL().then(url => {
+      if (!receivedLiveUrl) receive(url);
+    }).catch(() => undefined).finally(() => {
       if (active) setCheckingLink(false);
     });
     return () => { active = false; subscription.remove(); };
@@ -129,7 +138,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
   }, [attempt]);
 
   return (
-    <AuthContext.Provider value={{ ...authState, isLoading: authState.isLoading || checkingLink, recoveryLink, recoveryRevision, isCurrentRecovery, clearRecoveryLink, retrySession, isSubmitting, runAuthAction }}>
+    <AuthContext.Provider value={{ ...authState, isLoading: authState.isLoading || checkingLink, recoveryLink, recoveryRevision, clearRecoveryLink, retrySession, isSubmitting, runAuthAction }}>
       {children}
     </AuthContext.Provider>
   );

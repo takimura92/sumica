@@ -4,8 +4,12 @@ import { createClient } from '@supabase/supabase-js';
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 
+import { isLegacyConfirmationCallback } from '../features/auth/auth-validation';
+
 const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
 const supabaseKey = process.env.EXPO_PUBLIC_SUPABASE_KEY;
+export const legacyConfirmation = Platform.OS === 'web' && typeof window !== 'undefined'
+  && isLegacyConfirmationCallback(new URL(window.location.href));
 
 export const supabase = supabaseUrl && supabaseKey
   ? createClient(supabaseUrl, supabaseKey, {
@@ -19,7 +23,8 @@ export const supabase = supabaseUrl && supabaseKey
         } : {}),
         persistSession: true,
         autoRefreshToken: true,
-        detectSessionInUrl: false,
+        // Only legacy registration callbacks establish a normal browser session.
+        detectSessionInUrl: legacyConfirmation ? isLegacyConfirmationCallback : false,
       },
     })
   : null;
