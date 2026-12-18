@@ -1,7 +1,9 @@
 import { Link, router, useFocusEffect, type Href } from 'expo-router';
+import ChartNoAxesCombined from 'lucide-react-native/icons/chart-no-axes-combined';
 import ChevronRight from 'lucide-react-native/icons/chevron-right';
 import CircleAlert from 'lucide-react-native/icons/circle-alert';
 import Plus from 'lucide-react-native/icons/plus';
+import Thermometer from 'lucide-react-native/icons/thermometer';
 import { useCallback, useRef, useState } from 'react';
 import { Image, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -12,8 +14,7 @@ import { loadAssessment, type Assessment } from '../../risk-assessment/assessmen
 import { fetchFurnitureTargetIds } from '../../cleaning/cleaning-targets';
 import { CleaningTargetRow } from '../../cleaning/components/CleaningTargetRow';
 import { getLocalDayBounds } from '../../cleaning/maintenance-logs';
-import { taskAdvice } from '../../risk-assessment/guidance';
-import { todayPriorities } from '../../risk-assessment/maintenance';
+import { priorityLevel, todayPriorities } from '../../risk-assessment/maintenance';
 import { RoomLoading2D } from '../../rooms/components/RoomLoading2D';
 import { hitFurniture } from '../../rooms/layout/layout-geometry';
 import { RoomOutlinePreview } from '../../rooms/layout/RoomOutlinePreview';
@@ -30,6 +31,28 @@ function HomeLink({ href, label }: { href: Href; label: string }) {
         <ChevronRight size={16} color={color} />
       </Pressable>
     </Link>
+  );
+}
+
+function AssessmentActions({ roomId }: { roomId: string }) {
+  const accent = String(useCSSVariable('--color-primary-dark'));
+  return (
+    <View className="flex-row flex-wrap gap-2">
+      <Link href={{ pathname: '/environment/input', params: { roomId } }} asChild>
+        <Pressable accessibilityRole="link"
+          className="min-h-11 min-w-28 flex-1 flex-row items-center justify-center gap-1 rounded-xl border border-border px-2 active:bg-background">
+          <Thermometer size={17} color={accent} />
+          <Text className="shrink text-center text-sm font-semibold text-primary-dark">温湿度を入力</Text>
+        </Pressable>
+      </Link>
+      <Link href={{ pathname: '/analytics', params: { roomId } }} asChild>
+        <Pressable accessibilityRole="link"
+          className="min-h-11 min-w-28 flex-1 flex-row items-center justify-center gap-1 rounded-xl bg-primary-light px-2 active:opacity-70">
+          <ChartNoAxesCombined size={17} color={accent} />
+          <Text className="shrink text-center text-sm font-semibold text-primary-dark">分析を見る</Text>
+        </Pressable>
+      </Link>
+    </View>
   );
 }
 
@@ -110,33 +133,39 @@ export function HomeScreen() {
   });
   const priorities = latest ? todayPriorities(latest.tasks, Date.parse(getLocalDayBounds().start)) : [];
   const assessmentLabel = room === null ? '部屋未登録'
-    : assessment === 'failed' ? '分析を読み込めませんでした'
-    : latest?.warnings.length ? `優先したいお手入れが${latest.warnings.length}件あります`
-    : latest?.due.length ? taskAdvice(latest.due[0])
-    : latest && latest.reading === undefined ? '室内の記録を読み込めませんでした'
-    : latest?.climate.favorable ? '室内の湿気を確認しましょう'
-    : latest?.climate.df == null ? '室内の温度と湿度を確認しましょう'
-    : '今回の温湿度で注意が必要な項目はありません';
+    : assessment === 'failed' || room === 'failed' ? '取得できません'
+    : latest && (latest.warnings.length || latest.due.length || latest.climate.favorable) ? '要注意'
+    : latest?.reading === undefined ? '取得できません'
+    : latest.climate.df === null || !latest.tasks.some(task => task.ratio !== null) ? 'データ不足'
+    : '良好';
+  const needsCare = assessmentLabel === '要注意';
+  const measured = latest?.reading ? new Date(latest.reading.measured_at) : null;
 
   return (
     <View className="flex-1 bg-background" style={{ paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }}>
       <ScrollView className="flex-1" bounces={false} contentContainerClassName="px-5 pb-3 pt-1">
         <View className="mx-auto w-full max-w-[28rem] gap-3">
-          <View className="flex-row flex-wrap items-center justify-between gap-x-2 rounded-xl border border-border bg-surface px-3 py-2">
-            <View className="min-w-32 flex-1 gap-0.5">
-              <Text accessibilityRole="header" className="text-xs font-medium text-text-secondary">部屋の衛生状態</Text>
-              {assessment === 'loading' ? (
-                <Skeleton label="部屋の衛生状態を確認しています">
-                  <SkeletonBlock className="mt-1 h-4 w-32" />
-                </Skeleton>
-              ) : <Text className="text-sm font-semibold text-text-primary">{assessmentLabel}</Text>}
-              {!!latest?.warnings.length && (
-                <Text className="text-xs font-semibold text-danger">{latest.warnings[0].target.name}・{latest.warnings[0].method}</Text>
+          <View className="gap-3 rounded-2xl border border-border bg-surface p-4">
+            <View className="flex-row flex-wrap items-center justify-between gap-2">
+              <View className="gap-1">
+                <Text accessibilityRole="header" className="text-xs font-medium text-text-secondary">部屋の衛生状態</Text>
+                {assessment === 'loading' ? (
+                  <Skeleton label="部屋の衛生状態を確認しています">
+                    <SkeletonBlock className="h-7 w-24" />
+                  </Skeleton>
+                ) : (
+                  <Text className={needsCare ? 'text-xl font-bold text-danger-dark' : 'text-xl font-bold text-text-primary'}>
+                    {assessmentLabel === '良好' ? 'おおむね良好' : assessmentLabel}
+                  </Text>
+                )}
+              </View>
+              {measured && (
+                <Text className="text-xs text-text-secondary">
+                  室内記録 {measured.getFullYear() !== new Date().getFullYear() && measured.getFullYear() + '年'}{measured.getMonth() + 1}月{measured.getDate()}日
+                </Text>
               )}
             </View>
-            {latest && <HomeLink href="/analytics" label="分析を見る" />}
-            {savedRoom && <HomeLink href={{ pathname: '/environment/input', params: { roomId: savedRoom.id } }} label="環境情報を入力" />}
-
+            {savedRoom && <AssessmentActions roomId={savedRoom.id} />}
           </View>
 
           <View>
@@ -158,7 +187,7 @@ export function HomeScreen() {
                 <Link href="/rooms/new" asChild>
                   <Pressable accessibilityRole="link" className="min-h-12 flex-row items-center justify-center gap-2 rounded-full bg-button-primary px-5 py-2 active:bg-button-primary-pressed">
                     <Plus size={21} color={String(buttonTextColor)} />
-                    <Text className="text-2xl font-bold text-text-on-primary">部屋を登録</Text>
+                    <Text className="text-base font-bold text-text-on-primary">部屋を登録</Text>
                   </Pressable>
                 </Link>
               </View>
@@ -213,9 +242,10 @@ export function HomeScreen() {
               <Text accessibilityRole="header" className="text-lg font-bold text-text-primary">今日の掃除</Text>
               <HomeLink href={{ pathname: '/cleaning', params: { furnitureId: '' } }} label="掃除一覧" />
             </View>
-            {priorities.map(task => (
+            {priorities.map((task, index) => (
               <CleaningTargetRow key={task.target.id + task.activity}
                 target={{ id: task.target.id, name: task.target.name, default_activity_type: task.activity }}
+                priority={{ rank: index + 1, level: priorityLevel(task) }}
                 previous={task.last} onRecorded={reload} />
             ))}
             {!priorities.length && (

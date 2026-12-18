@@ -1,6 +1,16 @@
 import { supabase } from '../../lib/supabase';
 import type { Region } from './types';
 
+// The current municipality master has one pair with the same prefecture and name.
+export const HOMONYMOUS_REGION_NAMES: Readonly<Partial<Record<string, string>>> = {
+  '01403': '古宇郡泊村（後志）',
+  '01696': '国後郡泊村（国後島）',
+};
+
+export function regionDisplayName(region: Region): string {
+  return HOMONYMOUS_REGION_NAMES[region.municipality_code] ?? region.municipality;
+}
+
 export class RegionSettingsError extends Error {}
 
 function client() {

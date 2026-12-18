@@ -7,8 +7,8 @@
 | `primary` | `#70B878` | ブランド、アクセント、進捗バー、グラフ、選択の強調、装飾アイコン |
 | `primaryLight` | `#EAF3E7` | 選択状態や補助ボタンの薄い背景 |
 | `primaryDark` | `#356B40` | 緑のテキスト・リンク、補助ボタンの文字 |
-| `buttonPrimary` | `#4F9B5C` | 主要ボタンの通常時の背景 |
-| `buttonPrimaryPressed` | `#41844D` | 主要ボタンの押下時の背景 |
+| `buttonPrimary` | `#41844D` | 主要ボタンの通常時の背景 |
+| `buttonPrimaryPressed` | `#356B40` | 主要ボタンの押下時の背景 |
 | `buttonDisabled` | `#E4E8E9` | 無効時のボタンの背景 |
 | `textOnPrimary` | `#FFFFFF` | 主要ボタンの通常時・押下時の文字 |
 | `background` | `#F7F9FA` | 画面全体の背景 |
@@ -18,6 +18,7 @@
 | `textDisabled` | `#A1A8B0` | 無効状態のテキスト |
 | `border` | `#E4E8E9` | 枠線・区切り線 |
 | `danger` | `#D96E66` | 注意・警告、掃除が必要な家具や清掃対象の強調 |
+| `dangerDark` | `#B13C38` | ログアウトの文字・アイコン・確認ボタンの枠、要注意の文字 |
 | `dangerLight` | `#F8ECE9` | 注意・警告の背景 |
 | `unknown` | `#A1A8B0` | リスク評価不能・情報不足 |
 
@@ -50,8 +51,8 @@
 
 | 状態 | 定義 | 背景 | 文字 |
 | --- | --- | --- | --- |
-| 通常時（Default） | 操作可能で押されていない | `buttonPrimary`（`#4F9B5C`） | `textOnPrimary`（`#FFFFFF`） |
-| 押下時（Pressed） | 操作可能なボタンを押している間 | `buttonPrimaryPressed`（`#41844D`） | `textOnPrimary`（`#FFFFFF`） |
+| 通常時（Default） | 操作可能で押されていない | `buttonPrimary`（`#41844D`） | `textOnPrimary`（`#FFFFFF`） |
+| 押下時（Pressed） | 操作可能なボタンを押している間 | `buttonPrimaryPressed`（`#356B40`） | `textOnPrimary`（`#FFFFFF`） |
 | 無効時（Disabled） | 必須項目が未入力などで操作できない | `buttonDisabled`（`#E4E8E9`） | `textDisabled`（`#A1A8B0`） |
 
 無効時の判定を押下時より優先する。押下中は濃い背景で反応を示し、指を離した時点で操作可能なら通常色に戻す。無効時は `Pressable` の `disabled` を設定して操作を止め、`accessibilityState` でも無効状態を伝える。共通Buttonを実装する際もこのルールに従う。
@@ -73,7 +74,7 @@ React Nativeコンポーネントでは、Uniwind経由で提供されるTailwin
     onPress={handleSave}
     className={isDisabled ? 'bg-button-disabled' : 'bg-button-primary active:bg-button-primary-pressed'}
   >
-    <Text className={`text-2xl font-bold ${isDisabled ? 'text-text-disabled' : 'text-text-on-primary'}`}>
+    <Text className={`text-base font-bold ${isDisabled ? 'text-text-disabled' : 'text-text-on-primary'}`}>
       保存する
     </Text>
   </Pressable>
@@ -97,11 +98,10 @@ const chartColor = useCSSVariable('--color-primary');
 
 | 処理 | 表示 |
 | --- | --- |
-| ログイン状態の復元、部屋・清掃対象一覧、地域・天気情報の取得 | `buttonPrimary` のスピナー。補助テキストは `textSecondary` |
+| ログイン状態の復元、部屋・清掃対象一覧、分析、地域・天気情報の取得 | `buttonPrimary` のスピナー。補助テキストは `textSecondary` |
 | ログイン・登録、掃除記録・取り消し、設定・配置の保存 | ボタン内に `textOnPrimary` のスピナー。ボタンの寸法を保ち、処理中は操作を無効化する |
 | 清掃履歴、ホームの衛生状態評価 | リストやカードに形を合わせた `border` のスケルトンを控えめに明滅させる |
 | 家具一覧のサムネイル読み込み | タイル内に家具の向きに合わせたスケルトンを表示し、画像が読み込めたタイルから切り替える |
-| 分析データの取得（分析タブ実装時） | カードの見出しや数値、グラフの描画領域に合わせたスケルトン |
 | 2D間取り・プレビューの初期読み込み | 「部屋を準備しています」と固定のサンプル間取りを表示 |
 
 画面背景は `background` を使用する。初期取得とエラーは別の状態で表示し、同一データの再取得時は表示済みの内容を可能な範囲で維持する。取得完了後はすぐに実データに切り替える。進捗が測れない処理では進捗率を表示しない。動きを減らす設定では、静止したスピナーの輪郭、スケルトン、完成済みの間取りを使用する。
@@ -116,7 +116,7 @@ const chartColor = useCSSVariable('--color-primary');
 
 ## アクセシビリティ
 
-- 主要ボタンの白文字とのコントラスト比は通常時が約 **3.40:1**、押下時が約 **4.53:1**。通常時の配色を使うラベルは、WCAG 2.2 AAの大きな文字の基準 **3:1** を適用できるよう、実装例のように `text-2xl font-bold` を使う。変更時は実際の表示サイズと太さを確認する。通常サイズの文字の基準は **4.5:1**。[WCAG 2.2 コントラストの解説](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html)
+- 主要ボタンの白文字とのコントラスト比は通常時が約 **4.53:1**、押下時が約 **6.31:1**。通常サイズの文字の基準は **4.5:1**。[WCAG 2.2 コントラストの解説](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html)
 - 画面背景 `background` に直接置く通常サイズの案内文は `textPrimary` を使う。この組み合わせは約 **13.07:1**。補足色 `textSecondary` は、カードの `surface` など文字とのコントラストを確保できる背景で使う。
 
 ## 2D間取りの床材

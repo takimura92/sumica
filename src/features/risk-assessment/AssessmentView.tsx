@@ -1,7 +1,8 @@
-import { useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useRef, useState } from 'react';
 import { Pressable, Text } from 'react-native';
 
+import { LoadingSpinner } from '../../components/LoadingSpinner';
 import { RoomSelector } from '../../components/RoomSelector';
 import { ScreenLayout } from '../../components/ScreenLayout';
 import { ScreenLink } from '../../components/ScreenLink';
@@ -14,20 +15,26 @@ const titles = { analytics: '分析', priorities: '掃除の優先順位' };
 
 export function AssessmentView({ mode }: { mode: keyof typeof titles }) {
   const { roomId } = useLocalSearchParams<{ roomId?: string }>();
-  const [selection, select] = useState<{ id?: string }>({});
+  // Tab navigation can drop URL params. An explicit room from Home always wins.
+  const [lastRoomId, setLastRoomId] = useState<string>();
+  const selectedId = roomId ?? (mode === 'analytics' ? lastRoomId : undefined);
+  const request = useRef<AbortController | null>(null);
   const [rooms, setRooms] = useState<RoomSummary[]>([]);
-  const [result, setResult] = useState<Assessment | 'failed' | 'empty'>();
+  const [result, setResult] = useState<Assessment | 'failed' | 'empty' | 'missing'>();
 
-  useFocusEffect(useCallback(() => {
-    const selectedId = mode === 'priorities' ? roomId : selection.id;
+  const reload = useCallback(() => {
+    request.current?.abort();
     const controller = new AbortController();
+    request.current = controller;
     const { signal } = controller;
     async function update() {
       const options = await listRooms(signal);
       if (signal.aborted) return;
       setRooms(options);
-      const selected = selectedId ? options.find(room => room.id === selectedId) : options[0];
-      if (!selected) return setResult('empty');
+      if (!options.length) return setResult('empty');
+      const selected = selectedId === undefined ? options[0] : options.find(room => room.id === selectedId);
+      if (!selected) return setResult('missing');
+      if (mode === 'analytics' && selectedId !== undefined) setLastRoomId(selected.id);
       const layout = await loadRoom(selected.id);
       if (signal.aborted) return;
       const next = await loadAssessment(layout, signal, mode !== 'priorities');
@@ -35,18 +42,34 @@ export function AssessmentView({ mode }: { mode: keyof typeof titles }) {
     }
     setResult(undefined);
     void update().catch(() => { if (!signal.aborted) setResult('failed'); });
-    return () => controller.abort();
-  }, [mode, roomId, selection]));
+  }, [mode, selectedId]);
 
-  const reload = () => select(current => ({ ...current }));
+  useFocusEffect(useCallback(() => {
+    reload();
+    return () => request.current?.abort();
+  }, [reload]));
+
   return (
     <ScreenLayout title={titles[mode]} align="top" compact>
-      {mode !== 'priorities' && rooms.length > 1 && (
-        <RoomSelector rooms={rooms} selectedRoomId={selection.id ?? rooms[0].id} onSelect={id => select({ id })} />
+      {((mode === 'analytics' && rooms.length > 1) || result === 'missing') && (
+        <RoomSelector
+          rooms={rooms}
+          selectedRoomId={result === 'missing' ? null : selectedId ?? rooms[0].id}
+          onSelect={id => router.setParams({ roomId: id })}
+        />
       )}
-      {!result ? <Text className="text-text-secondary">記録を確認しています…</Text>
-        : result === 'empty' ? <ScreenLink href="/rooms/new" label="部屋を登録する" />
-        : result === 'failed' ? (
+      {!result ? <LoadingSpinner label="分析を読み込んでいます" />
+        : result === 'empty' ? (
+          <>
+            {selectedId !== undefined && <Text accessibilityRole="alert" className="text-text-primary">指定した部屋が見つかりません。</Text>}
+            <ScreenLink href="/rooms/new" label="部屋を登録する" />
+          </>
+        )
+        : result === 'missing' ? (
+          <Text accessibilityRole="alert" className="text-text-primary">
+            指定した部屋が見つかりません。表示する部屋を選んでください。
+          </Text>
+        ) : result === 'failed' ? (
           <Pressable accessibilityRole="button" className="min-h-12 justify-center" onPress={reload}>
             <Text className="text-primary-dark">読み込めませんでした。もう一度試す</Text>
           </Pressable>
@@ -60,7 +83,9 @@ export function AssessmentView({ mode }: { mode: keyof typeof titles }) {
         )}
       {mode === 'priorities' && (
         <>
-          <ScreenLink href={{ pathname: '/cleaning', params: { roomId: roomId ?? '', furnitureId: '' } }} label="掃除一覧" />
+          {result && typeof result === 'object' && (
+            <ScreenLink href={{ pathname: '/cleaning', params: { roomId: result.room.id, furnitureId: '' } }} label="掃除一覧" />
+          )}
           <ScreenLink href="/analytics" label="分析へ戻る" dismissTo />
         </>
       )}
