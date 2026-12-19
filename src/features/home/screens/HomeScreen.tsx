@@ -141,7 +141,6 @@ export function HomeScreen() {
   const coveredWarnings = placements.filter(item =>
     visibleWarnings.has(item.id) && hitFurniture(placements, item)?.id !== item.id);
   for (const item of coveredWarnings) visibleWarnings.delete(item.id);
-  const furnitureLinks = viewMode === '3d' ? placements : coveredWarnings;
   const openFurniture = targetIds && ((furnitureId: string) => {
     const targetId = targetIds.get(furnitureId);
     router.navigate(targetId
@@ -239,7 +238,7 @@ export function HomeScreen() {
                         onFurniturePress={openFurniture}
                       />
                     )}
-                    {furnitureLinks.map(item => {
+                    {viewMode === '2d' && coveredWarnings.map(item => {
                       const needsCleaning = latest?.warningIds.has(item.id);
                       return (
                         <Pressable key={item.id} accessibilityRole="button" disabled={!openFurniture}
