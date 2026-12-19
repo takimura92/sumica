@@ -5,6 +5,7 @@ import { Pressable, Text, View } from 'react-native';
 import { LoadingSpinner } from '../../../components/LoadingSpinner';
 import type { CleaningTarget } from '../cleaning-targets';
 import { ACTIVITY_LABELS, recordMaintenance, removeMaintenance } from '../maintenance-logs';
+import { useTutorialAnchor, useTutorialLayoutChange } from '../../onboarding/tutorial-targets';
 
 const MILLISECONDS_PER_DAY = 24 * 60 * 60 * 1000;
 
@@ -22,9 +23,10 @@ type Props = {
   priority?: { rank: number; level: string | null };
   previous?: string;
   onRecorded?: () => void;
+  tutorialTarget?: boolean;
 };
 
-export function CleaningTargetRow({ target, previous, priority, onRecorded }: Props) {
+export function CleaningTargetRow({ target, previous, priority, onRecorded, tutorialTarget }: Props) {
   const [entries, setEntries] = useState(target.today_logs ?? []);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState('');
@@ -32,6 +34,9 @@ export function CleaningTargetRow({ target, previous, priority, onRecorded }: Pr
   const pending = useRef(false);
   const today = calendarDay(new Date());
   const completed = entries.find(entry => calendarDay(new Date(entry.performed_at)) === today);
+  const guidesRecording = tutorialTarget && !completed && !isSaving && !isConfirming;
+  const recordAnchor = useTutorialAnchor(guidesRecording ? 'cleaning-record' : undefined);
+  const notifyLayout = useTutorialLayoutChange('cleaning-record');
   const activity = completed?.activity_type ?? target.default_activity_type;
   const latest = entries[0] ?? target.maintenance_logs?.[0] ?? (previous ? { performed_at: previous, activity_type: activity } : undefined);
   const status = error || (latest ? `最終${ACTIVITY_LABELS[latest.activity_type]}：${relativeDay(latest.performed_at)}`
@@ -98,6 +103,8 @@ export function CleaningTargetRow({ target, previous, priority, onRecorded }: Pr
           </Pressable>
         </Link>
         <Pressable
+          ref={recordAnchor}
+          onLayout={guidesRecording ? notifyLayout : undefined}
           accessibilityRole="button"
           accessibilityLabel={`${target.name}の${ACTIVITY_LABELS[activity]}を${completed ? '取り消す' : '記録'}`}
           accessibilityState={{ disabled: isSaving || isConfirming, busy: isSaving }}

@@ -4,12 +4,13 @@ import ChevronRight from 'lucide-react-native/icons/chevron-right';
 import CircleAlert from 'lucide-react-native/icons/circle-alert';
 import Plus from 'lucide-react-native/icons/plus';
 import Thermometer from 'lucide-react-native/icons/thermometer';
-import { useCallback, useRef, useState } from 'react';
-import { Image, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { useCallback, useRef, useState, type ComponentRef } from 'react';
+import { Image, Platform, Pressable, ScrollView, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCSSVariable } from 'uniwind';
 
 import { Skeleton, SkeletonBlock } from '../../../components/Skeleton';
+import { useTutorialAnchor, useTutorialLayoutChange } from '../../onboarding/tutorial-targets';
 import { loadAssessment, type Assessment } from '../../risk-assessment/assessment';
 import { fetchFurnitureTargetIds } from '../../cleaning/cleaning-targets';
 import { CleaningTargetRow } from '../../cleaning/components/CleaningTargetRow';
@@ -60,6 +61,17 @@ function AssessmentActions({ roomId }: { roomId: string }) {
 }
 
 export function HomeScreen() {
+  const notifyLayout = useTutorialLayoutChange('home-register');
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const scrollOffset = useRef(0);
+  const onScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    scrollOffset.current = event.nativeEvent.contentOffset.y;
+    notifyLayout();
+  }, [notifyLayout]);
+  const scrollBy = useCallback((delta: number) => {
+    scrollRef.current?.scrollTo({ y: Math.max(0, scrollOffset.current + delta), animated: false });
+  }, []);
+  const registerAnchor = useTutorialAnchor('home-register', scrollBy);
   const insets = useSafeAreaInsets();
   const buttonTextColor = useCSSVariable('--color-text-on-primary');
   const [room, setRoom] = useState<RoomLayout | 'failed' | null>();
@@ -148,7 +160,7 @@ export function HomeScreen() {
 
   return (
     <View className="flex-1 bg-background" style={{ paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }}>
-      <ScrollView className="flex-1" bounces={false} contentContainerClassName="px-5 pb-3 pt-1">
+      <ScrollView ref={scrollRef} onScroll={onScroll} onContentSizeChange={notifyLayout} scrollEventThrottle={32} className="flex-1" bounces={false} contentContainerClassName="px-5 pb-3 pt-1">
         <View className="mx-auto w-full max-w-[28rem] gap-3">
           <View className="gap-3 rounded-2xl border border-border bg-surface p-4">
             <View className="flex-row flex-wrap items-center justify-between gap-2">
@@ -190,7 +202,7 @@ export function HomeScreen() {
                   className="absolute inset-0 h-full w-full opacity-45"
                 />
                 <Link href="/rooms/new" asChild>
-                  <Pressable accessibilityRole="link" className="min-h-12 flex-row items-center justify-center gap-2 rounded-full bg-button-primary px-5 py-2 active:bg-button-primary-pressed">
+                  <Pressable ref={registerAnchor} onLayout={notifyLayout} accessibilityRole="link" className="min-h-12 flex-row items-center justify-center gap-2 rounded-full bg-button-primary px-5 py-2 active:bg-button-primary-pressed">
                     <Plus size={21} color={String(buttonTextColor)} />
                     <Text className="text-base font-bold text-text-on-primary">部屋を登録</Text>
                   </Pressable>

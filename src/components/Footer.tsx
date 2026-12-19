@@ -10,6 +10,7 @@ import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSprin
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 import { useCSSVariable } from 'uniwind';
+import { useTutorialAnchor, useTutorialLayoutChange } from '../features/onboarding/tutorial-targets';
 
 const tabs = [
   { href: '/', label: 'ホーム', icon: House, details: [] },
@@ -73,6 +74,10 @@ function settle(index: number, reduced: boolean) {
 }
 
 export function Footer({ path }: { path: string }) {
+  const settingsAnchor = useTutorialAnchor('footer-settings');
+  const cleaningAnchor = useTutorialAnchor('footer-cleaning');
+  const analyticsAnchor = useTutorialAnchor('footer-analytics');
+  const notifyLayout = useTutorialLayoutChange();
   const current = footerTab(path);
   const index = tabs.findIndex(tab => tab === current);
   const [width, setWidth] = useState(0);
@@ -124,12 +129,15 @@ export function Footer({ path }: { path: string }) {
       <GestureHandlerRootView style={{ paddingLeft: left, paddingRight: right, paddingBottom: bottom }}>
         <GestureDetector gesture={pan} touchAction="pan-y">
           <View className="mx-auto w-full max-w-lg flex-row overflow-hidden"
-            onLayout={event => setWidth(event.nativeEvent.layout.width / tabs.length)}>
+            onLayout={event => {
+              setWidth(event.nativeEvent.layout.width / tabs.length);
+              notifyLayout();
+            }}>
             {width > 0 && <GlassLens position={position} width={width} />}
             {tabs.map(({ href, label, icon: Icon }, i) => {
               const selected = index === i;
               return (
-                <Pressable key={href} accessibilityRole="tab" accessibilityState={{ selected }}
+                <Pressable ref={href === '/settings' ? settingsAnchor : href === '/cleaning' ? cleaningAnchor : href === '/analytics' ? analyticsAnchor : undefined} key={href} accessibilityRole="tab" accessibilityState={{ selected }}
                   onPress={({ nativeEvent }) => {
                     // A virtual click has no touch sequence and a web click count of zero.
                     const pointerPress = 'detail' in nativeEvent

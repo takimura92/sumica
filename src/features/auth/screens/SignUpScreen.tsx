@@ -21,7 +21,10 @@ export function SignUpScreen() {
       }
 
       try {
-        const { data, error } = await supabase.auth.signUp(credentials);
+        const { data, error } = await supabase.auth.signUp({
+          ...credentials,
+          options: { data: { onboarding_region_pending: true, onboarding_tutorial_pending: true } },
+        });
         if (!error) {
           if (!data.session) setErrorMessage('登録を完了できませんでした。ログインをお試しください。');
         } else if (error.code === 'user_already_exists' || error.code === 'email_exists') {

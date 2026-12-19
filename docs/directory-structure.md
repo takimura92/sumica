@@ -8,6 +8,7 @@ src/
 │   ├── _layout.tsx          # ルートレイアウト、共通CSSの読み込み
 │   ├── (auth)/              # /signin、/signup
 │   ├── (tabs)/              # /、/cleaning、/analytics、/settings
+│   ├── onboarding/          # 新規登録後の地域設定
 │   ├── rooms/               # 部屋登録、テンプレート、部屋詳細、家具配置
 │   ├── cleaning/            # 清掃対象詳細、掃除・洗濯記録、清掃履歴
 │   ├── environment/         # 環境情報入力
@@ -18,6 +19,7 @@ src/
     ├── auth/
     │   ├── components/      # 認証画面で共有するレイアウト
     │   └── screens/         # ログイン・新規登録
+    ├── onboarding/          # 使い方ガイドと操作箇所の案内
     ├── home/
     │   └── screens/         # 2D・3D部屋表示とリスク概要を組み合わせるホーム
     ├── rooms/               # 部屋・家具・窓やドア・テンプレート
