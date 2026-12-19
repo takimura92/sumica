@@ -3,20 +3,23 @@ import { Pressable, Text, View } from 'react-native';
 
 import type { FurniturePlacement } from './furniture-catalog';
 import { RoomOutlinePreview } from './RoomOutlinePreview';
-import { furnitureFitsOutline, getRoomBounds } from './layout-geometry';
-import { doorSwingFits, locateOpening, moveRoomWall, roomWalls, type RoomOpening, type RoomPoint } from './room-outline';
+import { getRoomBounds } from './layout-geometry';
+import { doorSwingFits, locateOpening, moveRoomWall, roomWalls, sameRoomShape, type RoomOpening, type RoomPoint } from './room-outline';
 import { ROOM_SHAPE_PRESETS } from './room-shape-presets';
 
 type Outline = { vertices: RoomPoint[]; openings: RoomOpening[]; wall: number };
 type ShapePreset = typeof ROOM_SHAPE_PRESETS[number];
 type Draft = Outline & { presetId?: ShapePreset['id'] };
 
-export function RoomOutlineEditor({ floorMaterial, initialOutline, furniture = [], existingFurniture = furniture, onApply, onCancel }: {
+export function RoomOutlineEditor({ floorMaterial, initialOutline, furniture = [], furnitureReferenceVertices, dragging, previouslyRemovedCount, onChange, onDraggingChange, onCancel }: {
   floorMaterial: string;
   initialOutline: Outline;
   furniture?: FurniturePlacement[];
-  existingFurniture?: Omit<FurniturePlacement, 'catalog_id'>[];
-  onApply: (outline: Outline) => void;
+  furnitureReferenceVertices: RoomPoint[] | null;
+  dragging: boolean;
+  previouslyRemovedCount: number;
+  onChange: (outline: Outline, removedCount: number) => void;
+  onDraggingChange: (dragging: boolean) => void;
   onCancel: () => void;
 }) {
   const [outline, setOutline] = useState<Draft>(() => ({
@@ -25,21 +28,31 @@ export function RoomOutlineEditor({ floorMaterial, initialOutline, furniture = [
       vertices.every(({ x, y }, index) => x === initialOutline.vertices[index].x && y === initialOutline.vertices[index].y))?.id,
   }));
   const [history, setHistory] = useState<Draft[]>([]);
+  const [initialRemovedCount] = useState(previouslyRemovedCount);
   const dragStart = useRef<Draft | null>(null);
   const latestDrag = useRef<Draft | null>(null);
-  const walls = roomWalls(outline.vertices);
-  const attachedOpenings = outline.openings.filter(opening => {
-    const wallIndex = locateOpening(walls, opening);
-    return wallIndex >= 0 && (opening.structure_type !== 'door' || doorSwingFits(walls, wallIndex, opening));
-  });
+  function attachedOpeningsFor(draft: Outline) {
+    const walls = roomWalls(draft.vertices);
+    return draft.openings.filter(opening => {
+      const wallIndex = locateOpening(walls, opening);
+      return wallIndex >= 0 && (opening.structure_type !== 'door' || doorSwingFits(walls, wallIndex, opening));
+    });
+  }
+
+  const attachedOpenings = attachedOpeningsFor(outline);
   const removedCount = outline.openings.length - attachedOpenings.length;
-  const outsideFurniture = existingFurniture.filter(item => !furnitureFitsOutline(item, outline.vertices));
-  const outsideIds = new Set(outsideFurniture.map(item => item.id));
-  const visibleFurniture = furniture.filter(item => !outsideIds.has(item.id));
+  const visibleFurniture = sameRoomShape(outline.vertices, furnitureReferenceVertices) ? furniture : [];
+
+  function updateDraft(draft: Draft) {
+    setOutline(draft);
+    const attached = attachedOpeningsFor(draft);
+    onChange({ ...draft, openings: attached }, draft.openings.length - attached.length);
+  }
 
   function beginDrag(index: number) {
     const start = { ...outline, wall: index };
     dragStart.current = start;
+    onDraggingChange(true);
     latestDrag.current = start;
     setOutline(start);
   }
@@ -61,7 +74,7 @@ export function RoomOutlineEditor({ floorMaterial, initialOutline, furniture = [
     const openings = start.openings.map(opening => locateOpening(walls, opening) === start.wall
       ? { ...opening, [axis]: opening[axis] + offset }
       : opening);
-    latestDrag.current = { ...start, vertices, openings };
+    latestDrag.current = { ...start, vertices, openings, presetId: undefined };
     setOutline(latestDrag.current);
   }
 
@@ -70,16 +83,21 @@ export function RoomOutlineEditor({ floorMaterial, initialOutline, furniture = [
     const latest = latestDrag.current;
     dragStart.current = null;
     latestDrag.current = null;
+    onDraggingChange(false);
     if (!start) return;
     if (!commit || !latest) setOutline(start);
-    else if (latest.vertices !== start.vertices) setHistory(items => [...items, start]);
+    else if (sameRoomShape(latest.vertices, start.vertices)) setOutline(latest);
+    else {
+      setHistory(items => [...items, start]);
+      updateDraft(latest);
+    }
   }
 
   function selectPreset(preset: ShapePreset) {
-    if (preset.id === outline.presetId) return;
+    if (dragStart.current || preset.id === outline.presetId) return;
     const { x, y } = getRoomBounds(outline.vertices);
     setHistory(items => [...items, outline]);
-    setOutline({
+    updateDraft({
       ...outline,
       vertices: preset.vertices.map(point => ({ x: x + point.x, y: y + point.y })),
       wall: 0,
@@ -88,9 +106,10 @@ export function RoomOutlineEditor({ floorMaterial, initialOutline, furniture = [
   }
 
   function undo() {
+    if (dragStart.current) return;
     const previous = history.at(-1);
     if (!previous) return;
-    setOutline(previous);
+    updateDraft(previous);
     setHistory(items => items.slice(0, -1));
   }
 
@@ -100,7 +119,7 @@ export function RoomOutlineEditor({ floorMaterial, initialOutline, furniture = [
         {ROOM_SHAPE_PRESETS.map(preset => {
           const selected = outline.presetId === preset.id;
           return (
-            <Pressable key={preset.id} accessibilityRole="button" accessibilityState={{ selected }} onPress={() => selectPreset(preset)}
+            <Pressable key={preset.id} accessibilityRole="button" accessibilityState={{ selected, disabled: dragging }} disabled={dragging} onPress={() => selectPreset(preset)}
               className={`w-[31%] grow items-center rounded-xl border px-2 pb-2 pt-1 ${selected
                 ? 'border-primary-dark bg-primary-light' : 'border-border bg-surface'}`}>
               <RoomOutlinePreview floorMaterial={floorMaterial} vertices={preset.vertices} thumbnail />
@@ -112,20 +131,12 @@ export function RoomOutlineEditor({ floorMaterial, initialOutline, furniture = [
       <Text className="text-sm text-text-secondary">形を選び、プレビューの壁のハンドルをドラッグして調整します。</Text>
       <RoomOutlinePreview floorMaterial={floorMaterial} vertices={outline.vertices} openings={attachedOpenings} furniture={visibleFurniture} selectedWall={outline.wall}
         drag={{ onStart: beginDrag, onMove: moveDrag, onEnd: endDrag }} />
-      {outsideFurniture.length > 0 && (
-        <Text accessibilityRole="alert" className="rounded-xl bg-danger-light p-3 text-sm text-text-primary">
-          {outsideFurniture[0].name}{outsideFurniture.length > 1 ? `ほか${outsideFurniture.length - 1}件` : ''}がこの形に収まりません。壁を調整するか、キャンセルして「家具配置・編集」で移動・縮小してください。
-        </Text>
-      )}
-      {removedCount > 0 && (
-        <Text accessibilityRole="alert" className="text-sm text-text-primary">新しい外周に収まらない窓・ドアが{removedCount}件あります。</Text>
+      {initialRemovedCount + removedCount > 0 && (
+        <Text accessibilityRole="alert" className="text-sm text-text-primary">新しい外周に収まらない窓・ドアが{initialRemovedCount + removedCount}件あります。保存すると削除されます。</Text>
       )}
       <View className="flex-row flex-wrap gap-2">
-        <OutlineAction label={removedCount > 0 ? '外れた窓・ドアを除いて反映' : '形を反映'}
-          disabled={outsideFurniture.length > 0}
-          onPress={() => onApply({ ...outline, openings: attachedOpenings })} />
-        <OutlineAction label="元に戻す" onPress={undo} disabled={history.length === 0} />
-        <OutlineAction label="キャンセル" onPress={onCancel} />
+        <OutlineAction label="元に戻す" onPress={undo} disabled={dragging || history.length === 0} />
+        <OutlineAction label="キャンセル" onPress={onCancel} disabled={dragging} />
       </View>
     </View>
   );

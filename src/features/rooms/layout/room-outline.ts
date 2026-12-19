@@ -9,6 +9,12 @@ export type RoomOpening = {
   rotation: number;
 };
 
+export function sameRoomShape(first: readonly RoomPoint[] | null, second: readonly RoomPoint[] | null) {
+  if (first === second) return true;
+  if (!first || !second || first.length !== second.length) return false;
+  return first.every((point, index) => point.x === second[index].x && point.y === second[index].y);
+}
+
 export function roomWalls(vertices: readonly RoomPoint[]) {
   return vertices.map((start, index) => {
     const end = vertices[(index + 1) % vertices.length];

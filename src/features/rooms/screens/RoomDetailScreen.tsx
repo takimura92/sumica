@@ -39,7 +39,6 @@ function RoomDetails({ roomId }: { roomId: string }) {
       </>}
       {result && result !== 'failed' && <>
         <RoomSettingsForm room={result} onSaved={reload} onSavingChange={setSaving} />
-        {result.shape_vertices && <ScreenLink href={{ pathname: '/rooms/[roomId]/furniture', params: { roomId } }} label="家具配置・編集" disabled={saving} />}
       </>}
       <ScreenLink href="/settings/rooms" label="部屋の管理へ" dismissTo disabled={saving} />
     </ScreenLayout>
