@@ -11,12 +11,14 @@ type Outline = { vertices: RoomPoint[]; openings: RoomOpening[]; wall: number };
 type ShapePreset = typeof ROOM_SHAPE_PRESETS[number];
 type Draft = Outline & { presetId?: ShapePreset['id'] };
 
-export function RoomOutlineEditor({ floorMaterial, initialOutline, furniture = [], furnitureReferenceVertices, onChange, onDraggingChange, onCancel }: {
+export function RoomOutlineEditor({ floorMaterial, initialOutline, furniture = [], furnitureReferenceVertices, dragging, previouslyRemovedCount, onChange, onDraggingChange, onCancel }: {
   floorMaterial: string;
   initialOutline: Outline;
   furniture?: FurniturePlacement[];
   furnitureReferenceVertices: RoomPoint[] | null;
-  onChange: (outline: Outline) => void;
+  dragging: boolean;
+  previouslyRemovedCount: number;
+  onChange: (outline: Outline, removedCount: number) => void;
   onDraggingChange: (dragging: boolean) => void;
   onCancel: () => void;
 }) {
@@ -26,6 +28,7 @@ export function RoomOutlineEditor({ floorMaterial, initialOutline, furniture = [
       vertices.every(({ x, y }, index) => x === initialOutline.vertices[index].x && y === initialOutline.vertices[index].y))?.id,
   }));
   const [history, setHistory] = useState<Draft[]>([]);
+  const [initialRemovedCount] = useState(previouslyRemovedCount);
   const dragStart = useRef<Draft | null>(null);
   const latestDrag = useRef<Draft | null>(null);
   function attachedOpeningsFor(draft: Outline) {
@@ -42,7 +45,8 @@ export function RoomOutlineEditor({ floorMaterial, initialOutline, furniture = [
 
   function updateDraft(draft: Draft) {
     setOutline(draft);
-    onChange({ ...draft, openings: attachedOpeningsFor(draft) });
+    const attached = attachedOpeningsFor(draft);
+    onChange({ ...draft, openings: attached }, draft.openings.length - attached.length);
   }
 
   function beginDrag(index: number) {
@@ -90,7 +94,7 @@ export function RoomOutlineEditor({ floorMaterial, initialOutline, furniture = [
   }
 
   function selectPreset(preset: ShapePreset) {
-    if (preset.id === outline.presetId) return;
+    if (dragStart.current || preset.id === outline.presetId) return;
     const { x, y } = getRoomBounds(outline.vertices);
     setHistory(items => [...items, outline]);
     updateDraft({
@@ -102,6 +106,7 @@ export function RoomOutlineEditor({ floorMaterial, initialOutline, furniture = [
   }
 
   function undo() {
+    if (dragStart.current) return;
     const previous = history.at(-1);
     if (!previous) return;
     updateDraft(previous);
@@ -114,7 +119,7 @@ export function RoomOutlineEditor({ floorMaterial, initialOutline, furniture = [
         {ROOM_SHAPE_PRESETS.map(preset => {
           const selected = outline.presetId === preset.id;
           return (
-            <Pressable key={preset.id} accessibilityRole="button" accessibilityState={{ selected }} onPress={() => selectPreset(preset)}
+            <Pressable key={preset.id} accessibilityRole="button" accessibilityState={{ selected, disabled: dragging }} disabled={dragging} onPress={() => selectPreset(preset)}
               className={`w-[31%] grow items-center rounded-xl border px-2 pb-2 pt-1 ${selected
                 ? 'border-primary-dark bg-primary-light' : 'border-border bg-surface'}`}>
               <RoomOutlinePreview floorMaterial={floorMaterial} vertices={preset.vertices} thumbnail />
@@ -126,12 +131,12 @@ export function RoomOutlineEditor({ floorMaterial, initialOutline, furniture = [
       <Text className="text-sm text-text-secondary">形を選び、プレビューの壁のハンドルをドラッグして調整します。</Text>
       <RoomOutlinePreview floorMaterial={floorMaterial} vertices={outline.vertices} openings={attachedOpenings} furniture={visibleFurniture} selectedWall={outline.wall}
         drag={{ onStart: beginDrag, onMove: moveDrag, onEnd: endDrag }} />
-      {removedCount > 0 && (
-        <Text accessibilityRole="alert" className="text-sm text-text-primary">新しい外周に収まらない窓・ドアが{removedCount}件あります。保存すると削除されます。</Text>
+      {initialRemovedCount + removedCount > 0 && (
+        <Text accessibilityRole="alert" className="text-sm text-text-primary">新しい外周に収まらない窓・ドアが{initialRemovedCount + removedCount}件あります。保存すると削除されます。</Text>
       )}
       <View className="flex-row flex-wrap gap-2">
-        <OutlineAction label="元に戻す" onPress={undo} disabled={history.length === 0} />
-        <OutlineAction label="キャンセル" onPress={onCancel} />
+        <OutlineAction label="元に戻す" onPress={undo} disabled={dragging || history.length === 0} />
+        <OutlineAction label="キャンセル" onPress={onCancel} disabled={dragging} />
       </View>
     </View>
   );
