@@ -2,6 +2,7 @@ import { Link, router, useFocusEffect, type Href } from 'expo-router';
 import ChartNoAxesCombined from 'lucide-react-native/icons/chart-no-axes-combined';
 import ChevronRight from 'lucide-react-native/icons/chevron-right';
 import CircleAlert from 'lucide-react-native/icons/circle-alert';
+import List from 'lucide-react-native/icons/list';
 import Plus from 'lucide-react-native/icons/plus';
 import Thermometer from 'lucide-react-native/icons/thermometer';
 import { useCallback, useRef, useState } from 'react';
@@ -64,6 +65,7 @@ export function HomeScreen() {
   const buttonTextColor = useCSSVariable('--color-text-on-primary');
   const [room, setRoom] = useState<RoomLayout | 'failed' | null>();
   const [viewMode, setViewMode] = useState<RoomViewMode>('3d');
+  const [showFurnitureList, setShowFurnitureList] = useState(false);
   const [assessment, setAssessment] = useState<Assessment | 'loading' | 'failed' | null>('loading');
   const [targetIds, setTargetIds] = useState<Map<string, string>>();
   const request = useRef<AbortController | null>(null);
@@ -124,12 +126,13 @@ export function HomeScreen() {
   const savedRoom = room && room !== 'failed' ? room : null;
   const latest = typeof assessment === 'object' ? assessment : null;
   const danger = useCSSVariable('--color-danger');
+  const accent = useCSSVariable('--color-primary-dark');
   const placements = savedRoom?.furniturePlacements ?? [];
   const visibleWarnings = new Set(latest?.warningIds);
   const coveredWarnings = placements.filter(item =>
     visibleWarnings.has(item.id) && hitFurniture(placements, item)?.id !== item.id);
   for (const item of coveredWarnings) visibleWarnings.delete(item.id);
-  const furnitureLinks = viewMode === '3d' ? placements : coveredWarnings;
+  const furnitureLinks = viewMode === '3d' ? (showFurnitureList ? placements : []) : coveredWarnings;
   const openFurniture = targetIds && ((furnitureId: string) => {
     const targetId = targetIds.get(furnitureId);
     router.navigate(targetId
@@ -203,7 +206,20 @@ export function HomeScreen() {
               </View>
             ) : (
               <View className="min-h-56 gap-1 justify-center overflow-hidden rounded-2xl border border-border bg-surface p-2">
-                <RoomViewModeSwitch value={viewMode} onChange={setViewMode} />
+                <View className="flex-row items-center justify-between">
+                  <RoomViewModeSwitch value={viewMode} onChange={mode => {
+                    setViewMode(mode);
+                    setShowFurnitureList(false);
+                  }} />
+                  {viewMode === '3d' && placements.length > 0 && (
+                    <Pressable accessibilityRole="button" accessibilityLabel="家具を選択"
+                      accessibilityState={{ expanded: showFurnitureList }}
+                      onPress={() => setShowFurnitureList(value => !value)}
+                      className={`size-11 items-center justify-center rounded-xl border border-border ${showFurnitureList ? 'bg-primary-light' : 'active:bg-primary-light'}`}>
+                      <List size={20} color={String(accent)} />
+                    </Pressable>
+                  )}
+                </View>
                 {savedRoom?.shape_vertices ? (
                   <View className={viewMode === '3d' ? 'mx-auto w-full max-w-[24rem]' : 'mx-auto w-full max-w-[15rem]'}>
                     {viewMode === '3d' ? (
@@ -214,7 +230,7 @@ export function HomeScreen() {
                         furniture={savedRoom.furniturePlacements}
                         warningIds={latest?.warningIds}
                         onFurniturePress={openFurniture}
-                        onReturnTo2D={() => setViewMode('2d')}
+                        onReturnTo2D={() => { setViewMode('2d'); setShowFurnitureList(false); }}
                       />
                     ) : (
                       <RoomOutlinePreview
