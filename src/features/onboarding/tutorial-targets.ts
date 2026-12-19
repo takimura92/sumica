@@ -33,9 +33,10 @@ export class TutorialTargets {
 export const TutorialTargetsContext = createContext<TutorialTargets | null>(null);
 export const TutorialScrollContext = createContext<((delta: number) => void) | null>(null);
 
-export function useTutorialAnchor(id?: string) {
+export function useTutorialAnchor(id?: string, scrollOverride?: TutorialAnchor['scrollBy']) {
   const targets = useContext(TutorialTargetsContext);
-  const scrollBy = useContext(TutorialScrollContext);
+  const contextScrollBy = useContext(TutorialScrollContext);
+  const scrollBy = scrollOverride ?? contextScrollBy;
   const previous = useRef<AnchorView | null>(null);
   return useCallback((view: AnchorView | null) => {
     if (!id || !targets) return;

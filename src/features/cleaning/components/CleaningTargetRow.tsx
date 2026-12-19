@@ -27,8 +27,6 @@ type Props = {
 };
 
 export function CleaningTargetRow({ target, previous, priority, onRecorded, tutorialTarget }: Props) {
-  const recordAnchor = useTutorialAnchor(tutorialTarget ? 'cleaning-record' : undefined);
-  const notifyLayout = useTutorialLayoutChange('cleaning-record');
   const [entries, setEntries] = useState(target.today_logs ?? []);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState('');
@@ -36,6 +34,9 @@ export function CleaningTargetRow({ target, previous, priority, onRecorded, tuto
   const pending = useRef(false);
   const today = calendarDay(new Date());
   const completed = entries.find(entry => calendarDay(new Date(entry.performed_at)) === today);
+  const guidesRecording = tutorialTarget && !completed && !isSaving && !isConfirming;
+  const recordAnchor = useTutorialAnchor(guidesRecording ? 'cleaning-record' : undefined);
+  const notifyLayout = useTutorialLayoutChange('cleaning-record');
   const activity = completed?.activity_type ?? target.default_activity_type;
   const latest = entries[0] ?? target.maintenance_logs?.[0] ?? (previous ? { performed_at: previous, activity_type: activity } : undefined);
   const status = error || (latest ? `最終${ACTIVITY_LABELS[latest.activity_type]}：${relativeDay(latest.performed_at)}`
@@ -103,7 +104,7 @@ export function CleaningTargetRow({ target, previous, priority, onRecorded, tuto
         </Link>
         <Pressable
           ref={recordAnchor}
-          onLayout={tutorialTarget ? notifyLayout : undefined}
+          onLayout={guidesRecording ? notifyLayout : undefined}
           accessibilityRole="button"
           accessibilityLabel={`${target.name}の${ACTIVITY_LABELS[activity]}を${completed ? '取り消す' : '記録'}`}
           accessibilityState={{ disabled: isSaving || isConfirming, busy: isSaving }}

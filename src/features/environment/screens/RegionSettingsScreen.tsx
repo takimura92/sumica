@@ -160,12 +160,23 @@ export function RegionSettingsScreen({ initialSetup = false }: { initialSetup?: 
   }
 
   async function completeInitialSetup() {
+    if (!userId) return;
+    const generation = sessionGeneration.current;
     try {
       if (!supabase) throw new Error('Supabase is unavailable');
+      const savedId = await getSavedRegionId(userId);
+      if (generation !== sessionGeneration.current) return;
+      if (!savedId) {
+        setSavedRegion(null);
+        setSaveMessage('地域設定を確認できませんでした。もう一度設定してください。');
+        return;
+      }
       const { error } = await supabase.auth.updateUser({ data: { onboarding_region_pending: false } });
       if (error) throw error;
     } catch {
-      setSaveMessage('地域は保存済みです。接続を確認して、もう一度ガイドへ進んでください。');
+      if (generation === sessionGeneration.current) {
+        setSaveMessage('初期設定を完了できませんでした。接続を確認して、もう一度ガイドへ進んでください。');
+      }
     }
   }
 

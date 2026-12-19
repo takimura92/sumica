@@ -62,7 +62,8 @@ export function TutorialModal({ step, index, total, targets, path, saving, error
 
     function publish(highlight: Highlight | null) {
       if (selectedTarget === undefined) setFailedNavigation(null);
-      selectedTarget = highlight?.target ?? null;
+      // Preserve the chosen target when it is temporarily absent during a refresh.
+      selectedTarget = highlight?.target ?? selectedTarget ?? null;
       setPresentation(current => {
         if (current?.index === index && current.width === size.width && current.height === size.height) {
           if (!current.highlight && !highlight) return current;
