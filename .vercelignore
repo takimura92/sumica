@@ -1,0 +1,5 @@
+.env*
+.expo/
+.vercel/
+dist/
+supabase/.temp/
